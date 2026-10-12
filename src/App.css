@@ -1,0 +1,217 @@
+.app {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.app-header h1 {
+  font-size: 1.6rem;
+  margin: 0 0 4px;
+}
+
+.subtitle {
+  color: #555;
+  margin: 0 0 16px;
+}
+
+.demo-banner {
+  background: #fff8e1;
+  border: 1px solid #f0d78c;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.controls label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+  font-weight: 600;
+  gap: 4px;
+  flex: 1 1 160px;
+}
+
+.controls input,
+.controls select {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.station-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.station-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.station-name {
+  font-weight: 600;
+}
+
+.station-address,
+.station-meta {
+  font-size: 0.82rem;
+  color: #666;
+}
+
+.station-price {
+  text-align: right;
+  font-weight: 700;
+  font-size: 1.1rem;
+  align-self: center;
+}
+
+.station-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn,
+.btn-selected {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #888;
+  background: white;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.btn-selected {
+  background: #1a73e8;
+  color: white;
+  border-color: #1a73e8;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.detour-card {
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+  padding: 16px;
+  position: sticky;
+  top: 16px;
+}
+
+.detour-empty {
+  color: #666;
+  font-size: 0.92rem;
+}
+
+.detour-stations {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 16px;
+  font-size: 0.88rem;
+}
+
+.detour-stations .label {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: #888;
+}
+
+.detour-inputs {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.detour-inputs label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.82rem;
+  font-weight: 600;
+  gap: 4px;
+  flex: 1;
+}
+
+.detour-inputs input {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.detour-error {
+  color: #b00020;
+  font-weight: 600;
+}
+
+.verdict {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0 0 12px;
+}
+
+.verdict-good {
+  color: #1a7a3c;
+}
+
+.verdict-bad {
+  color: #b00020;
+}
+
+.detour-breakdown {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 6px;
+  column-gap: 8px;
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+}
+
+.detour-breakdown dt {
+  color: #555;
+}
+
+.detour-breakdown dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+.detour-assumption {
+  font-size: 0.78rem;
+  color: #888;
+  margin: 0;
+}

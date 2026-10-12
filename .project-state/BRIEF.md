@@ -1,0 +1,29 @@
+# Brief
+
+## Problem
+CONFIRMED: Drivers want to know whether driving to a cheaper gas station actually saves money once the extra driving (fuel + time) is accounted for — not just "which station is cheapest."
+
+## Target user
+CONFIRMED: Primary — the developer, as a college portfolio piece for IT/tech internship applications. Secondary (real-world framing) — any driver comparing nearby gas stations.
+
+## Solution and differentiator
+CONFIRMED: A web app that finds nearby stations, compares fuel prices by type, and runs a detour-cost calculator: gross savings minus estimated extra fuel cost from the detour, factoring in only the *incremental* round-trip miles beyond a defined "convenient alternative" station — not the full distance to the cheaper station. The detour calculator is the differentiator; station-finding alone is commodity.
+
+## Non-goals (v1)
+- No user accounts, no persisted favorites, no database.
+- No live Google Maps Platform data in v1 — demo/mock data only (see below).
+- No real driving-route geometry in v1 — straight-line (haversine) distance, clearly labeled as an estimate.
+
+## Scope approval
+CONFIRMED — approved 2026-10-12. Two-phase build:
+- **v1 (built, this session):** fully mocked data, no external APIs, no backend. Real detour-calculator logic with full edge-case handling and automated tests.
+- **v2 (fast-follow, after user sets up Google Cloud):** swap mock data for live Maps JavaScript API (map+markers, client-side, referrer-restricted key) and Routes API Compute Route Matrix (real driving distance, via a thin backend/serverless proxy, IP-restricted key). Live fuel-price data (`fuelOptions.fuelPrices`) is a stretch goal — it bills at Google's most expensive tier ($40/1,000 calls, only 1,000 free/month) with undocumented real-world coverage; evaluate with a small live test before committing further engineering time to it.
+
+## Known risks (carried from research)
+- Google Places `fuelOptions.fuelPrices` coverage is undocumented — may be sparse for real stations. App already handles "price unavailable" gracefully, so this degrades, doesn't break.
+- Routes API needs a backend/serverless proxy (IP-restricted key) — Maps JS API does not (referrer-restricted key, safe client-side).
+- Estimated cost once live: ~$0/month at portfolio-scale traffic, if station/price data is cached client-side per session rather than re-fetched on every sort/filter.
+
+---
+## Optional: competition mode
+Not applicable — this is a portfolio project, not a competition entry. Section intentionally left out.
