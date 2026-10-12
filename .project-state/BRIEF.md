@@ -29,6 +29,9 @@ CONFIRMED — 2026-10-12: initial live search scoped to a 31-mile radius (Google
 CONFIRMED: live search requests location/name/address only, never `fuelOptions` — matches the cost-control decision above. Users can manually enter a price they've observed at a live station to use the detour calculator; this is visibly labeled "user-entered," never presented as live Google data.
 CONFIRMED (live-tested): Google's `locationRestriction` circle is not fully trusted as a hard boundary — a real test call returned at least one result at/near the edge of the radius. The app enforces the radius itself in code (`placesClient.ts`) regardless of what Google returns.
 
+## v1.3 update — live fuel-price coverage resolved (not just flagged)
+CONFIRMED (live-tested, 2026-10-12): a one-off diagnostic call requesting `fuelOptions` for 3 real Genesee-area stations (Love's Travel Stop, a Costco, Alex's Gourmet Market) returned **0 of 3 with any fuel-price data**. This resolves the "undocumented coverage" risk with a real answer for this region: coverage is genuinely sparse, and the field bills at Google's most expensive tier for data that mostly isn't there. **Decision: live `fuelOptions` is not worth building for this region.** Demo-labeled prices plus manual user-entered prices are the permanent design for price data, not a temporary placeholder. Map view and real driving distance (Routes API) ARE live and working — both new API keys tested successfully.
+
 ---
 ## Optional: competition mode
 Not applicable — this is a portfolio project, not a competition entry. Section intentionally left out.

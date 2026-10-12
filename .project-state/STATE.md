@@ -1,19 +1,18 @@
 # Current state
 
-- Milestone: v1.3 — real driving distance wired into the actual detour calculation, with automatic fallback.
+- Milestone: v1.3 complete and live-verified — both new API keys work; real Routes distance confirmed end-to-end; live fuel-price coverage question resolved with a real answer (not viable for this region).
 - Completed:
-  - v1: detour-calculator core logic (TDD), mock dataset, StationList/DetourCalculator/DemoBanner UI.
-  - v1.1: live Places search, region config (UM-Flint, 31mi), manual price entry.
-  - v1.2: backend proxy (`server/index.js`), Places calls moved server-side, map view (`StationMap.tsx`).
-  - v1.3: `calculateDetourWithKnownDistances` added alongside the original `calculateDetour` (both share validation logic now, `DetourResult` carries a `distanceSource: 'estimated' | 'live'` field). `resolveDetour.ts` orchestrates: try real Route Matrix distances first, fall back to the haversine estimate automatically if the live call fails for any reason (no key yet, network error, partial response). `DetourCalculator.tsx` now calls this asynchronously with a loading state, and shows which distance source was actually used.
-  - End-to-end verified: started the server + Vite dev proxy together, confirmed `/api/places-nearby` returns real stations and `/api/route-matrix` returns a clean "missing key" error through the proxy (not a crash) — exactly the path `resolveDetour`'s fallback is built to handle.
-- In progress: User is setting up `VITE_GOOGLE_MAPS_API_KEY` (Maps JavaScript API, HTTP-referrer restricted) and `GOOGLE_ROUTES_API_KEY` (Routes API, server-only) in Google Cloud right now.
-- Next: once those two keys exist, re-run `npm run dev:all` and verify in a real browser — the map should render, and the detour calculator should show "Distance source: Google Routes (real)" instead of "Straight-line estimate" once both keys work. No code changes needed for that to happen; it activates automatically.
+  - v1-v1.3: see git log for full detail (detour calculator, mock data, backend proxy, map view, resolveDetour fallback orchestration — all previously logged here).
+  - **Live-verified with the user's real Routes key**: `/api/route-matrix` returned real distances/durations for 2 destinations from UM-Flint (e.g. 4,333m / 379s to one point) — the detour calculator will now show "Distance source: Google Routes (real)" for genuine live calculations.
+  - **Live-verified the Maps JS key**: fetched the actual Maps JavaScript script with the real key — HTTP 200, valid script content, no `InvalidKeyMapError`/`RefererNotAllowedMapError`/`ApiNotActivatedMapError` strings present.
+  - **Resolved the fuel-price coverage question for real**: one-off diagnostic call against 3 real Genesee-area stations — 0 of 3 had any `fuelOptions` data. Decision made (see BRIEF.md v1.3 update): live fuel prices are not worth building for this region; demo/user-entered prices are the permanent design.
+  - Caught and fixed a process-management issue during testing: a stale/ambiguous server process briefly caused a false "missing key" result; resolved by explicit PID tracking and confirming the port was actually clear before retesting — not a code bug, a test-hygiene one.
+- In progress: Nothing active — this cycle of work is complete.
+- Next: open `npm run dev:all` in a real browser and visually confirm the map renders (the one thing that genuinely cannot be verified from this environment — no real browser available here). Everything else has been verified by direct API calls.
 - Known problems/blockers:
-  - Map component (`StationMap.tsx`) still not visually verified in a real browser — can't be unit-tested (no real browser in this environment).
-  - Live fuel-price data (`fuelOptions`) still intentionally not requested.
-  - Key restrictions in Google Cloud Console not independently confirmed this session.
-- Latest successful verification: `npx vitest run` — 35/35 passing (includes a component test proving the UI actually falls back to the estimated path when live routing fails, not just the underlying logic). `npm run build` — clean. Full server+Vite dev-proxy smoke test — both endpoints respond correctly end-to-end.
-- Working/deployed state: Runs locally via `npm run dev:all`. Not deployed anywhere yet.
+  - Map rendering itself (not just the key/script) still needs a human's eyes in an actual browser.
+  - Key restrictions (HTTP referrer scoping, API restriction) in Google Cloud Console not independently audited — recommend a quick look to confirm they're scoped as intended, not just "it works."
+- Latest successful verification: `npx vitest run` — 35/35 passing. `npm run build` — clean. Live Routes API call — real distances returned. Live Maps JS script fetch — valid, no error strings. Live fuel-price diagnostic — 0/3 coverage, informing a real product decision.
+- Working/deployed state: Runs locally via `npm run dev:all`, now with both Google services fully live. Not deployed anywhere yet.
 
 Update this file after each meaningful working slice. Keep it shorter than git history.
