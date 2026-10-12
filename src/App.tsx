@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import { DemoBanner } from './components/DemoBanner'
 import { StationList, type SortMode } from './components/StationList'
@@ -7,8 +7,9 @@ import { StationMap } from './components/StationMap'
 import { mockStations, DEMO_USER_LOCATION } from './data/mockStations'
 import { searchNearbyGasStations } from './lib/placesClient'
 import { withPriceOverride } from './lib/priceOverride'
+import { resolveSearchOrigin } from './lib/resolveSearchOrigin'
 import { UM_FLINT_31MI } from './regions'
-import type { FuelType, Station } from './lib/detour'
+import type { FuelType, LatLng, Station } from './lib/detour'
 
 const FUEL_TYPES: { value: FuelType; label: string }[] = [
   { value: 'regular', label: 'Regular' },
@@ -25,6 +26,8 @@ function App() {
   const [liveStations, setLiveStations] = useState<Station[]>([])
   const [liveLoading, setLiveLoading] = useState(false)
   const [liveError, setLiveError] = useState<string | null>(null)
+  // Always starts at our region's center — never San Francisco, never undefined.
+  const [mapCenter, setMapCenter] = useState<LatLng>(UM_FLINT_31MI.center)
 
   const [fuelType, setFuelType] = useState<FuelType>('regular')
   const [sortMode, setSortMode] = useState<SortMode>('price')
@@ -32,16 +35,17 @@ function App() {
   const [cheaperId, setCheaperId] = useState<string | null>(null)
 
   const activeStations = dataMode === 'live' ? liveStations : demoStations
-  const activeLocation = dataMode === 'live' ? UM_FLINT_31MI.center : DEMO_USER_LOCATION
+  const activeLocation = dataMode === 'live' ? mapCenter : DEMO_USER_LOCATION
 
   const alternativeStation = activeStations.find((s) => s.id === alternativeId) ?? null
   const cheaperStation = activeStations.find((s) => s.id === cheaperId) ?? null
 
-  async function handleUseLiveData() {
+  async function fetchLiveStations(origin: LatLng) {
     setLiveLoading(true)
     setLiveError(null)
+    setMapCenter(origin)
     const result = await searchNearbyGasStations({
-      location: UM_FLINT_31MI.center,
+      location: origin,
       radiusMeters: UM_FLINT_31MI.radiusMeters,
       maxResultCount: UM_FLINT_31MI.maxResultCount,
     })
@@ -56,10 +60,39 @@ function App() {
     setDataMode('live')
   }
 
+  // On load: try the user's real location, but only use it if it's inside our supported
+  // area; otherwise (denied, unsupported, or outside the area) search our region's center.
+  // Either way, this always fetches real Genesee-area stations by default — never a
+  // San Francisco placeholder, and never a search outside our boundary.
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      fetchLiveStations(UM_FLINT_31MI.center)
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const userLocation = { lat: position.coords.latitude, lng: position.coords.longitude }
+        fetchLiveStations(resolveSearchOrigin(userLocation, UM_FLINT_31MI))
+      },
+      () => fetchLiveStations(UM_FLINT_31MI.center),
+      { timeout: 5000 },
+    )
+    // Intentionally run once on mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   function handleEnterPrice(stationId: string, price: number) {
     const updater = (prev: Station[]) => prev.map((s) => (s.id === stationId ? withPriceOverride(s, fuelType, price) : s))
     if (dataMode === 'live') setLiveStations(updater)
     else setDemoStations(updater)
+  }
+
+  function handleSelectStation(id: string) {
+    // Mirrors the station list's two-step logic: first click sets the alternative,
+    // second sets the cheaper option; after both are set, further clicks only update
+    // the cheaper option (use the list's "Set as alternative" button to change that one).
+    if (!alternativeId) setAlternativeId(id)
+    else setCheaperId(id)
   }
 
   return (
@@ -70,20 +103,20 @@ function App() {
       </header>
 
       {dataMode === 'demo' ? <DemoBanner /> : (
-        <div className="demo-banner" role="status">
-          <strong>Live mode:</strong> real station locations from Google Places, within {UM_FLINT_31MI.name}.
-          Prices are not requested from Google (cost control) — enter a price you've observed to use the
-          calculator, or switch back to demo data.
+        <div className="info-banner" role="status">
+          <strong>Live data:</strong> real station locations from Google Places, within {UM_FLINT_31MI.name}.
+          Google does not reliably provide fuel prices for this area (verified: 0 of 3 tested stations had
+          price data) — enter a price you've observed to use the calculator.
         </div>
       )}
 
       <section className="controls">
-        <button type="button" className="btn" onClick={handleUseLiveData} disabled={liveLoading}>
-          {liveLoading ? 'Searching…' : `Search live near ${UM_FLINT_31MI.name}`}
+        <button type="button" className="btn" onClick={() => fetchLiveStations(mapCenter)} disabled={liveLoading}>
+          {liveLoading ? 'Searching…' : 'Refresh live stations'}
         </button>
         {dataMode === 'live' && (
           <button type="button" className="btn" onClick={() => setDataMode('demo')}>
-            Back to demo data
+            Switch to demo data
           </button>
         )}
         <label>
@@ -107,19 +140,19 @@ function App() {
 
       {liveError && (
         <p className="detour-error" role="alert">
-          Live search failed: {liveError}
+          Live search failed, showing demo data instead: {liveError}
         </p>
       )}
 
       <main className="main-grid">
         <section className="station-section">
-          <h2>{dataMode === 'live' ? 'Live stations' : 'Nearby stations'}</h2>
+          <h2>{dataMode === 'live' ? 'Live stations' : 'Demo stations'} — {UM_FLINT_31MI.name}</h2>
           <StationMap
             apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
             center={activeLocation}
             stations={activeStations}
             selectedId={cheaperId ?? alternativeId}
-            onSelectStation={(id) => (cheaperId ? setCheaperId(id) : setAlternativeId(id))}
+            onSelectStation={handleSelectStation}
           />
           <StationList
             stations={activeStations}

@@ -1,16 +1,26 @@
 :root {
-  color-scheme: light dark;
+  /* Deliberately committing to one explicit light theme rather than color-scheme: light
+     dark — that combined with hardcoded text colors elsewhere was the root cause of the
+     low-contrast bug (page background silently flipped dark on OS dark-mode while text
+     colors assumed a white background). Every color here is set explicitly instead. */
+  color-scheme: light;
   font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
+  background: #f7f8fa;
+  color: #1a1d23;
 }
 
 * {
   box-sizing: border-box;
 }
 
-body {
+html, body {
   margin: 0;
+  background: #f7f8fa;
+  color: #1a1d23;
+  min-height: 100%;
 }
 
 h1, h2, h3 {
   margin: 0;
+  color: #12141a;
 }
