@@ -3,6 +3,7 @@ import './App.css'
 import { DemoBanner } from './components/DemoBanner'
 import { StationList, type SortMode } from './components/StationList'
 import { DetourCalculator } from './components/DetourCalculator'
+import { StationMap } from './components/StationMap'
 import { mockStations, DEMO_USER_LOCATION } from './data/mockStations'
 import { searchNearbyGasStations } from './lib/placesClient'
 import { withPriceOverride } from './lib/priceOverride'
@@ -39,9 +40,7 @@ function App() {
   async function handleUseLiveData() {
     setLiveLoading(true)
     setLiveError(null)
-    const apiKey = import.meta.env.VITE_GOOGLE_PLACES_API_KEY ?? ''
     const result = await searchNearbyGasStations({
-      apiKey,
       location: UM_FLINT_31MI.center,
       radiusMeters: UM_FLINT_31MI.radiusMeters,
       maxResultCount: UM_FLINT_31MI.maxResultCount,
@@ -115,6 +114,13 @@ function App() {
       <main className="main-grid">
         <section className="station-section">
           <h2>{dataMode === 'live' ? 'Live stations' : 'Nearby stations'}</h2>
+          <StationMap
+            apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
+            center={activeLocation}
+            stations={activeStations}
+            selectedId={cheaperId ?? alternativeId}
+            onSelectStation={(id) => (cheaperId ? setCheaperId(id) : setAlternativeId(id))}
+          />
           <StationList
             stations={activeStations}
             userLocation={activeLocation}
