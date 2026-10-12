@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import type { FuelType, Station } from '../lib/detour'
-import { calculateDetour } from '../lib/detour'
+import { useEffect, useState } from 'react'
+import type { DetourResult, FuelType, Station } from '../lib/detour'
+import { resolveDetour } from '../lib/resolveDetour'
 import { formatCurrency, formatMiles, formatMinutes } from '../lib/format'
 
 interface DetourCalculatorProps {
@@ -18,6 +18,31 @@ export function DetourCalculator({
 }: DetourCalculatorProps) {
   const [mpgInput, setMpgInput] = useState('30')
   const [gallonsInput, setGallonsInput] = useState('10')
+  const [result, setResult] = useState<DetourResult | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const mpg = Number(mpgInput)
+  const gallons = Number(gallonsInput)
+
+  useEffect(() => {
+    if (!alternativeStation || !cheaperStation) {
+      setResult(null)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    // Tries real Google Routes driving distance first, falls back to the labeled
+    // straight-line estimate if that isn't available yet (e.g. no Routes API key).
+    resolveDetour({ mpg, gallons, fuelType, userLocation, alternativeStation, cheaperStation }).then((r) => {
+      if (!cancelled) {
+        setResult(r)
+        setLoading(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [mpg, gallons, fuelType, userLocation, alternativeStation, cheaperStation])
 
   if (!alternativeStation || !cheaperStation) {
     return (
@@ -27,18 +52,6 @@ export function DetourCalculator({
       </div>
     )
   }
-
-  const mpg = Number(mpgInput)
-  const gallons = Number(gallonsInput)
-
-  const result = calculateDetour({
-    mpg,
-    gallons,
-    fuelType,
-    userLocation,
-    alternativeStation,
-    cheaperStation,
-  })
 
   return (
     <div className="detour-card">
@@ -77,7 +90,9 @@ export function DetourCalculator({
         </label>
       </div>
 
-      {!result.ok ? (
+      {loading && !result ? (
+        <p className="detour-loading">Checking real driving distance…</p>
+      ) : !result ? null : !result.ok ? (
         <p className="detour-error" role="alert">
           {result.reason}
         </p>
@@ -101,6 +116,8 @@ export function DetourCalculator({
             </dd>
             <dt>Price used for estimate</dt>
             <dd>{formatCurrency(result.priceUsedForEstimate)} / gal</dd>
+            <dt>Distance source</dt>
+            <dd>{result.distanceSource === 'live' ? 'Google Routes (real)' : 'Straight-line estimate'}</dd>
           </dl>
           <p className="detour-assumption">{result.distanceAssumptionNote}</p>
         </div>

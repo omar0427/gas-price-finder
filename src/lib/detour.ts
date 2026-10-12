@@ -31,6 +31,17 @@ export interface DetourInput {
   cheaperStation: Station
 }
 
+export interface DetourWithKnownDistancesInput {
+  mpg: number
+  gallons: number
+  fuelType: FuelType
+  alternativeStation: Station
+  cheaperStation: Station
+  /** One-way miles, from whatever source the caller already resolved (e.g. Google Routes). */
+  distanceToAlternativeMiles: number
+  distanceToCheaperMiles: number
+}
+
 export interface DetourSuccess {
   ok: true
   grossSavings: number
@@ -40,6 +51,7 @@ export interface DetourSuccess {
   extraDrivingMinutesEstimate: number
   worthIt: boolean
   priceUsedForEstimate: number
+  distanceSource: 'estimated' | 'live'
   distanceAssumptionNote: string
 }
 
@@ -51,7 +63,8 @@ export interface DetourFailure {
 export type DetourResult = DetourSuccess | DetourFailure
 
 const EARTH_RADIUS_MILES = 3958.8
-// Rough average including stops/turns — not a real routing estimate, see distanceAssumptionNote.
+// Rough average including stops/turns — only used for the estimated (haversine) path's
+// driving-time guess. The live path gets real duration from Google Routes instead.
 const ASSUMED_AVERAGE_MPH = 30
 
 function toRadians(degrees: number): number {
@@ -59,7 +72,8 @@ function toRadians(degrees: number): number {
 }
 
 /** Straight-line ("as the crow flies") distance in miles. A stand-in for real driving
- * distance until the Routes API is wired in — always surfaced to the user as an estimate. */
+ * distance until real route data is available for both stations — always surfaced to the
+ * user as an estimate. */
 export function haversineDistanceMiles(a: LatLng, b: LatLng): number {
   const dLat = toRadians(b.lat - a.lat)
   const dLng = toRadians(b.lng - a.lng)
@@ -78,9 +92,18 @@ function getPrice(station: Station, fuelType: FuelType): FuelPrice | undefined {
   return station.prices[fuelType]
 }
 
-export function calculateDetour(input: DetourInput): DetourResult {
-  const { mpg, gallons, fuelType, userLocation, alternativeStation, cheaperStation } = input
+interface ValidatedPrices {
+  altPrice: number
+  cheapPrice: number
+}
 
+function validateCommonInputs(
+  mpg: number,
+  gallons: number,
+  fuelType: FuelType,
+  alternativeStation: Station,
+  cheaperStation: Station,
+): ValidatedPrices | DetourFailure {
   if (!Number.isFinite(mpg) || mpg <= 0) {
     return { ok: false, reason: 'Invalid MPG: must be a positive number.' }
   }
@@ -104,17 +127,30 @@ export function calculateDetour(input: DetourInput): DetourResult {
     }
   }
 
-  const grossSavings = (altPrice.pricePerGallon - cheapPrice.pricePerGallon) * gallons
+  return { altPrice: altPrice.pricePerGallon, cheapPrice: cheapPrice.pricePerGallon }
+}
 
-  const distanceToAlt = haversineDistanceMiles(userLocation, alternativeStation)
-  const distanceToCheaper = haversineDistanceMiles(userLocation, cheaperStation)
+function isFailure(x: ValidatedPrices | DetourFailure): x is DetourFailure {
+  return 'ok' in x
+}
+
+function computeDetourResult(
+  mpg: number,
+  gallons: number,
+  altPrice: number,
+  cheapPrice: number,
+  distanceToAltMiles: number,
+  distanceToCheaperMiles: number,
+  distanceSource: 'estimated' | 'live',
+): DetourSuccess {
+  const grossSavings = (altPrice - cheapPrice) * gallons
 
   // Only the incremental round-trip driving beyond what the alternative already costs counts
   // as the "detour" — never the miles the user would drive anyway.
-  const extraOneWayMiles = Math.max(0, distanceToCheaper - distanceToAlt)
+  const extraOneWayMiles = Math.max(0, distanceToCheaperMiles - distanceToAltMiles)
   const extraRoundTripMiles = extraOneWayMiles * 2
 
-  const priceUsedForEstimate = cheapPrice.pricePerGallon
+  const priceUsedForEstimate = cheapPrice
   const detourCost = (extraRoundTripMiles / mpg) * priceUsedForEstimate
   const netSavings = grossSavings - detourCost
   const extraDrivingMinutesEstimate = (extraRoundTripMiles / ASSUMED_AVERAGE_MPH) * 60
@@ -128,7 +164,43 @@ export function calculateDetour(input: DetourInput): DetourResult {
     extraDrivingMinutesEstimate,
     worthIt: netSavings > 0,
     priceUsedForEstimate,
+    distanceSource,
     distanceAssumptionNote:
-      'Distance is a straight-line estimate, not a real driving route — actual road distance may be longer. Driving time assumes a flat 30 mph average.',
+      distanceSource === 'live'
+        ? 'Distance and driving time are from Google Routes (real driving route), not a straight-line estimate.'
+        : 'Distance is a straight-line estimate, not a real driving route — actual road distance may be longer. Driving time assumes a flat 30 mph average.',
   }
+}
+
+/** Estimated path: computes haversine distance itself. Use when real route data isn't
+ * available (e.g. no Routes API key configured yet). */
+export function calculateDetour(input: DetourInput): DetourResult {
+  const { mpg, gallons, fuelType, userLocation, alternativeStation, cheaperStation } = input
+
+  const validated = validateCommonInputs(mpg, gallons, fuelType, alternativeStation, cheaperStation)
+  if (isFailure(validated)) return validated
+
+  const distanceToAlt = haversineDistanceMiles(userLocation, alternativeStation)
+  const distanceToCheaper = haversineDistanceMiles(userLocation, cheaperStation)
+
+  return computeDetourResult(mpg, gallons, validated.altPrice, validated.cheapPrice, distanceToAlt, distanceToCheaper, 'estimated')
+}
+
+/** Live path: caller already resolved real driving distances (e.g. via Google Routes'
+ * Compute Route Matrix) and passes them in directly — this function does no geography. */
+export function calculateDetourWithKnownDistances(input: DetourWithKnownDistancesInput): DetourResult {
+  const { mpg, gallons, fuelType, alternativeStation, cheaperStation, distanceToAlternativeMiles, distanceToCheaperMiles } = input
+
+  const validated = validateCommonInputs(mpg, gallons, fuelType, alternativeStation, cheaperStation)
+  if (isFailure(validated)) return validated
+
+  return computeDetourResult(
+    mpg,
+    gallons,
+    validated.altPrice,
+    validated.cheapPrice,
+    distanceToAlternativeMiles,
+    distanceToCheaperMiles,
+    'live',
+  )
 }

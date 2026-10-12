@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateDetour, haversineDistanceMiles, type Station } from './detour'
+import { calculateDetour, calculateDetourWithKnownDistances, haversineDistanceMiles, type Station } from './detour'
 
 const userLocation = { lat: 37.7749, lng: -122.4194 } // San Francisco
 
@@ -137,5 +137,68 @@ describe('calculateDetour', () => {
     expect(result.ok).toBe(false)
     if (result.ok) throw new Error('expected error result')
     expect(result.reason).toMatch(/price/i)
+  })
+})
+
+describe('calculateDetourWithKnownDistances', () => {
+  it('uses the provided real distances instead of computing haversine', () => {
+    const result = calculateDetourWithKnownDistances({
+      mpg: 30,
+      gallons: 10,
+      fuelType: 'regular',
+      alternativeStation: alternative,
+      cheaperStation: cheaper,
+      distanceToAlternativeMiles: 1,
+      distanceToCheaperMiles: 2, // 1 extra mile each way = 2 extra round-trip miles
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected ok result')
+    expect(result.extraRoundTripMiles).toBeCloseTo(2, 5)
+    expect(result.distanceSource).toBe('live')
+    expect(result.distanceAssumptionNote).toMatch(/real driving|route/i)
+  })
+
+  it('floors extra round-trip miles at 0 when the cheaper station is closer per real distances', () => {
+    const result = calculateDetourWithKnownDistances({
+      mpg: 30,
+      gallons: 10,
+      fuelType: 'regular',
+      alternativeStation: alternative,
+      cheaperStation: cheaper,
+      distanceToAlternativeMiles: 5,
+      distanceToCheaperMiles: 2,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected ok result')
+    expect(result.extraRoundTripMiles).toBe(0)
+  })
+
+  it('still validates mpg/gallons/missing price the same way', () => {
+    const result = calculateDetourWithKnownDistances({
+      mpg: 0,
+      gallons: 10,
+      fuelType: 'regular',
+      alternativeStation: alternative,
+      cheaperStation: cheaper,
+      distanceToAlternativeMiles: 1,
+      distanceToCheaperMiles: 2,
+    })
+    expect(result.ok).toBe(false)
+  })
+})
+
+describe('calculateDetour (estimated path still labels its source)', () => {
+  it('marks the result as an estimated distance source', () => {
+    const result = calculateDetour({
+      mpg: 30,
+      gallons: 10,
+      fuelType: 'regular',
+      userLocation,
+      alternativeStation: alternative,
+      cheaperStation: cheaper,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected ok result')
+    expect(result.distanceSource).toBe('estimated')
   })
 })

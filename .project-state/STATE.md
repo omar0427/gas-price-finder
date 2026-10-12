@@ -1,20 +1,19 @@
 # Current state
 
-- Milestone: v1.2 — backend proxy added; map view added; Places calls moved server-side.
+- Milestone: v1.3 — real driving distance wired into the actual detour calculation, with automatic fallback.
 - Completed:
   - v1: detour-calculator core logic (TDD), mock dataset, StationList/DetourCalculator/DemoBanner UI.
   - v1.1: live Places search, region config (UM-Flint, 31mi), manual price entry.
-  - v1.2 (architecture correction): moved Places calls from client-side (key exposed in browser) to a new `server/index.js` Express proxy — the original research only confirmed Maps JavaScript API keys as safe for browser exposure; Places API (New) was never confirmed safe the same way, so it now follows the same server-side pattern as Routes API. Added `/api/places-nearby` and `/api/route-matrix` endpoints, a Vite dev proxy (`/api` → `localhost:3001`), `routeMatrixClient.ts` (tested, not yet wired into the detour calculator's math — still uses haversine), `googleMapsLoader.ts` + `StationMap.tsx` for the interactive map (markers synced with station selection).
-  - Real bug caught and fixed during this pass: `dotenv` only loads `.env` by default, not Vite's `.env.local` convention — the server silently had no key until this was found via a live test and fixed (`dotenv.config({ path: '.env.local' })`).
-  - Live-tested end-to-end through the new server (not Google directly): 200 OK, real stations returned, all independently confirmed within ~25-29 miles via manual distance check (the "borderline" concern from the v1.1 test was a rough-math overestimate, not a real boundary problem).
-- In progress: Nothing active.
-- Next: wire `routeMatrixClient` into the detour calculator as the real distance source (currently still haversine, clearly labeled as an estimate) once a Routes API key exists. Map needs its own key (`VITE_GOOGLE_MAPS_API_KEY`, HTTP-referrer restricted) and a manual browser check (can't be unit-tested — no real browser in this environment).
+  - v1.2: backend proxy (`server/index.js`), Places calls moved server-side, map view (`StationMap.tsx`).
+  - v1.3: `calculateDetourWithKnownDistances` added alongside the original `calculateDetour` (both share validation logic now, `DetourResult` carries a `distanceSource: 'estimated' | 'live'` field). `resolveDetour.ts` orchestrates: try real Route Matrix distances first, fall back to the haversine estimate automatically if the live call fails for any reason (no key yet, network error, partial response). `DetourCalculator.tsx` now calls this asynchronously with a loading state, and shows which distance source was actually used.
+  - End-to-end verified: started the server + Vite dev proxy together, confirmed `/api/places-nearby` returns real stations and `/api/route-matrix` returns a clean "missing key" error through the proxy (not a crash) — exactly the path `resolveDetour`'s fallback is built to handle.
+- In progress: User is setting up `VITE_GOOGLE_MAPS_API_KEY` (Maps JavaScript API, HTTP-referrer restricted) and `GOOGLE_ROUTES_API_KEY` (Routes API, server-only) in Google Cloud right now.
+- Next: once those two keys exist, re-run `npm run dev:all` and verify in a real browser — the map should render, and the detour calculator should show "Distance source: Google Routes (real)" instead of "Straight-line estimate" once both keys work. No code changes needed for that to happen; it activates automatically.
 - Known problems/blockers:
-  - `GOOGLE_ROUTES_API_KEY` not set yet — route-matrix endpoint verified to fail gracefully (clear error, no crash), not yet tested with a real key.
-  - `VITE_GOOGLE_MAPS_API_KEY` not set yet — map component built and type-checked but not visually verified in a real browser.
+  - Map component (`StationMap.tsx`) still not visually verified in a real browser — can't be unit-tested (no real browser in this environment).
   - Live fuel-price data (`fuelOptions`) still intentionally not requested.
   - Key restrictions in Google Cloud Console not independently confirmed this session.
-- Latest successful verification: `npx vitest run` — 25/25 passing. `npm run build` — clean. Live Places call through the new server proxy — real 200 response, 3-5 stations depending on run, all within the configured radius. Route-matrix endpoint confirmed to return a clean error (not a crash) when its key is absent.
-- Working/deployed state: Runs locally via `npm run dev:all` (starts both Vite and the API server; `npm run dev` alone only starts Vite, map/live-search calls will fail without the server). Not deployed anywhere yet.
+- Latest successful verification: `npx vitest run` — 35/35 passing (includes a component test proving the UI actually falls back to the estimated path when live routing fails, not just the underlying logic). `npm run build` — clean. Full server+Vite dev-proxy smoke test — both endpoints respond correctly end-to-end.
+- Working/deployed state: Runs locally via `npm run dev:all`. Not deployed anywhere yet.
 
 Update this file after each meaningful working slice. Keep it shorter than git history.
