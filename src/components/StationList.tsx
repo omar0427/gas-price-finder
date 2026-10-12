@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { FuelType, Station } from '../lib/detour'
 import { haversineDistanceMiles } from '../lib/detour'
 import { formatCurrency, formatMiles, formatRelativeUpdate } from '../lib/format'
@@ -13,6 +14,34 @@ interface StationListProps {
   cheaperId: string | null
   onSetAlternative: (id: string) => void
   onSetCheaper: (id: string) => void
+  onEnterPrice: (stationId: string, price: number) => void
+}
+
+function ManualPriceEntry({ onSubmit }: { onSubmit: (price: number) => void }) {
+  const [value, setValue] = useState('')
+  return (
+    <form
+      className="manual-price-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const price = Number(value)
+        if (Number.isFinite(price) && price > 0) onSubmit(price)
+      }}
+    >
+      <input
+        type="number"
+        step="0.01"
+        min="0"
+        placeholder="Enter price"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label="Enter price you observed at this station"
+      />
+      <button type="submit" className="btn">
+        Save
+      </button>
+    </form>
+  )
 }
 
 export function StationList({
@@ -24,6 +53,7 @@ export function StationList({
   cheaperId,
   onSetAlternative,
   onSetCheaper,
+  onEnterPrice,
 }: StationListProps) {
   const rows = stations
     .map((station) => ({
@@ -49,11 +79,11 @@ export function StationList({
             <div className="station-address">{station.address}</div>
             <div className="station-meta">
               {formatMiles(distance)} away
-              {price ? ` · ${formatRelativeUpdate(price.updatedAt)}` : ''}
+              {price ? ` · ${price.source === 'user-entered' ? 'user-entered price' : formatRelativeUpdate(price.updatedAt)}` : ''}
             </div>
           </div>
           <div className="station-price">
-            {price ? formatCurrency(price.pricePerGallon) : 'Price unavailable'}
+            {price ? formatCurrency(price.pricePerGallon) : <ManualPriceEntry onSubmit={(p) => onEnterPrice(station.id, p)} />}
           </div>
           <div className="station-actions">
             <button
@@ -68,7 +98,7 @@ export function StationList({
               className={cheaperId === station.id ? 'btn-selected' : 'btn'}
               onClick={() => onSetCheaper(station.id)}
               disabled={!price}
-              title={!price ? 'No price available for this fuel type' : undefined}
+              title={!price ? 'Enter a price for this station first' : undefined}
             >
               Set as cheaper option
             </button>

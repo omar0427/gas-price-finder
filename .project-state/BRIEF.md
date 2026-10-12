@@ -24,6 +24,11 @@ CONFIRMED — approved 2026-10-12. Two-phase build:
 - Routes API needs a backend/serverless proxy (IP-restricted key) — Maps JS API does not (referrer-restricted key, safe client-side).
 - Estimated cost once live: ~$0/month at portfolio-scale traffic, if station/price data is cached client-side per session rather than re-fetched on every sort/filter.
 
+## v1.1 update — initial geographic scope
+CONFIRMED — 2026-10-12: initial live search scoped to a 31-mile radius (Google's actual API maximum, 50,000m) centered on University of Michigan–Flint, Genesee County. Originally discussed as "stay inside Genesee County," then explicitly changed to "31 miles from UM-Flint" instead — the two are different shapes (the 31mi circle extends into Lapeer/Saginaw/Oakland/Shiawassee counties), and the circle-from-UM-Flint framing is what's actually implemented. `src/regions/index.ts` is structured so additional regions (other counties/cities) can be added without touching the search logic.
+CONFIRMED: live search requests location/name/address only, never `fuelOptions` — matches the cost-control decision above. Users can manually enter a price they've observed at a live station to use the detour calculator; this is visibly labeled "user-entered," never presented as live Google data.
+CONFIRMED (live-tested): Google's `locationRestriction` circle is not fully trusted as a hard boundary — a real test call returned at least one result at/near the edge of the radius. The app enforces the radius itself in code (`placesClient.ts`) regardless of what Google returns.
+
 ---
 ## Optional: competition mode
 Not applicable — this is a portfolio project, not a competition entry. Section intentionally left out.

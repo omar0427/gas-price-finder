@@ -1,11 +1,14 @@
 # Current state
 
-- Milestone: v1 MVP built and verified (demo-mode, no external dependencies).
-- Completed: Detour-calculator core logic (TDD, 9 tests passing, covers invalid MPG/gallons, missing prices, zero-detour-floor, worth-it/not-worth-it). Mock station dataset (8 stations, intentionally includes one with no price data to exercise the missing-price path). StationList + DetourCalculator + DemoBanner components. App wiring. Production build verified clean (`npm run build`). Dev server smoke-tested (boots, serves correct HTML, `main.tsx` resolves 200).
+- Milestone: v1.1 — live Google Places search added (station location/name/address only), real detour calculator now usable on real locations via manual price entry.
+- Completed:
+  - v1: detour-calculator core logic (TDD), mock dataset, StationList/DetourCalculator/DemoBanner UI.
+  - v1.1: `placesClient.ts` (Places API Nearby Search, no `fuelOptions` requested — cost control), `src/regions/` config (University of Michigan–Flint, 31mi radius — Google's actual max for one request, coordinates verified via OpenStreetMap/Nominatim, not estimated), a client-side distance filter as defense-in-depth (a real live test showed Google's `locationRestriction` returning at least one result right at/near the boundary — don't fully trust it as a hard cutoff), and manual price entry (`priceOverride.ts`) so the calculator works on live stations despite no live price data.
+  - Live API call tested for real against the user's key: 200 OK, 5 real Genesee-area stations returned, confirms the integration works end-to-end.
 - In progress: Nothing active.
-- Next: User to open the app locally (`npm run dev`) and try it for real. Then, when ready: Google Cloud setup (project, billing, API key, restrictions) for the v2 fast-follow (live map + Route Matrix; evaluate live fuel-price coverage cautiously given cost).
-- Known problems/blockers: None in v1. v2 is blocked on the user creating a Google Cloud project — by design, not an oversight (requires account/billing action only the user can take).
-- Latest successful verification: `npx vitest run` — 9/9 passing. `npm run build` — clean, no TypeScript errors. `security-scan` checklist run manually against `src/` — no hardcoded secrets, no `dangerouslySetInnerHTML`, no `eval`. Dev server HTTP smoke check — 200 on app shell and `main.tsx`.
+- Next: User to try the live-search button in a running `npm run dev` session. Map view (Maps JavaScript API) and real driving distance (Routes API Compute Route Matrix) remain unbuilt — those still need their own backend proxy per the original research (Routes API keys should be IP-restricted, not browser-exposed).
+- Known problems/blockers: Live fuel-price data (`fuelOptions`) still intentionally not requested — cost ($40/1,000 calls) and coverage both unverified. The Google API key's restrictions (HTTP referrer, API scoping) were not independently confirmed in this session — recommend checking Google Cloud Console directly.
+- Latest successful verification: `npx vitest run` — 19/19 passing (includes a defense-in-depth test proving an out-of-radius result gets dropped even if the API returns it). `npm run build` — clean. Live API call — real 200 response, 5 stations, verified against the user's actual key (value never entered this conversation).
 - Working/deployed state: Runs locally via `npm run dev`. Not deployed anywhere yet.
 
 Update this file after each meaningful working slice. Keep it shorter than git history.

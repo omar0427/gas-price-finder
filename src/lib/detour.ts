@@ -4,6 +4,8 @@ export interface FuelPrice {
   type: FuelType
   pricePerGallon: number
   updatedAt: string // ISO timestamp
+  /** Set when a user typed this price in manually (e.g. for a live station with no API price data). */
+  source?: 'user-entered'
 }
 
 export interface LatLng {
