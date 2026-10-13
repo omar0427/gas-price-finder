@@ -21,6 +21,7 @@ const FUEL_TYPES: { value: FuelType; label: string }[] = [
 ]
 
 type DataMode = 'demo' | 'live'
+type LocationSource = 'user' | 'region' | null
 
 function App() {
   const [dataMode, setDataMode] = useState<DataMode>('demo')
@@ -32,6 +33,9 @@ function App() {
   const [ambiguousMatchCount, setAmbiguousMatchCount] = useState(0)
   // Always starts at our region's center — never San Francisco, never undefined.
   const [mapCenter, setMapCenter] = useState<LatLng>(UM_FLINT_31MI.center)
+  // Tracks WHY mapCenter is what it is, so the UI can say which one happened.
+  const [locationSource, setLocationSource] = useState<LocationSource>(null)
+  const [geoDenied, setGeoDenied] = useState(false)
 
   const [fuelType, setFuelType] = useState<FuelType>('regular')
   const [sortMode, setSortMode] = useState<SortMode>('price')
@@ -50,7 +54,7 @@ function App() {
   const alternativeStation = activeStations.find((s) => s.id === alternativeId) ?? null
   const cheaperStation = activeStations.find((s) => s.id === cheaperId) ?? null
 
-  async function fetchLiveStations(origin: LatLng) {
+  async function fetchLiveStations(origin: LatLng, source: LocationSource) {
     const searchId = ++latestSearchId.current
     const isStale = () => searchId !== latestSearchId.current
     setLiveLoading(true)
@@ -58,6 +62,7 @@ function App() {
     setFuelPriceError(null)
     setAmbiguousMatchCount(0)
     setMapCenter(origin)
+    setLocationSource(source)
 
     const result = await searchNearbyGasStations({
       location: origin,
@@ -91,25 +96,36 @@ function App() {
     setDataMode('live')
   }
 
-  // On load: try the user's real location, but only use it if it's inside our supported
-  // area; otherwise (denied, unsupported, or outside the area) search our region's center.
-  // Either way, this always fetches real Genesee-area stations by default — never a
-  // San Francisco placeholder, and never a search outside our boundary.
-  useEffect(() => {
-    if (didInitialSearch.current) return
-    didInitialSearch.current = true
+  // Tries the user's real location fresh every time it's called, but only uses it if it's
+  // inside our supported area; otherwise (denied, unsupported, or outside the area) searches
+  // our region's center instead. Shared by the initial load and the refresh button, so
+  // refreshing always re-checks location rather than reusing a stale one.
+  function locateAndSearch() {
+    setGeoDenied(false)
     if (!navigator.geolocation) {
-      fetchLiveStations(UM_FLINT_31MI.center)
+      fetchLiveStations(UM_FLINT_31MI.center, 'region')
       return
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const userLocation = { lat: position.coords.latitude, lng: position.coords.longitude }
-        fetchLiveStations(resolveSearchOrigin(userLocation, UM_FLINT_31MI))
+        const { origin, usedUserLocation } = resolveSearchOrigin(userLocation, UM_FLINT_31MI)
+        fetchLiveStations(origin, usedUserLocation ? 'user' : 'region')
       },
-      () => fetchLiveStations(UM_FLINT_31MI.center),
+      () => {
+        setGeoDenied(true)
+        fetchLiveStations(UM_FLINT_31MI.center, 'region')
+      },
       { timeout: 5000 },
     )
+  }
+
+  // On load: always fetches real Genesee-area stations by default — never a San Francisco
+  // placeholder, and never a search outside our boundary.
+  useEffect(() => {
+    if (didInitialSearch.current) return
+    didInitialSearch.current = true
+    locateAndSearch()
     // Intentionally run once on mount only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -143,7 +159,12 @@ function App() {
       )}
       {dataMode === 'demo' ? <DemoBanner /> : (
         <div className="info-banner" role="status">
-          <strong>Live data:</strong> real station locations from Google Places, within {UM_FLINT_31MI.name}.
+          <strong>Live data:</strong> real station locations from Google Places.{' '}
+          {locationSource === 'user' ? (
+            <>Using <strong>your current location</strong> as the search center.</>
+          ) : (
+            <>Using {UM_FLINT_31MI.name} as the search center{geoDenied ? ' (location access was denied or unavailable)' : ''}.</>
+          )}{' '}
           Prices are real, crowd-sourced figures from GasBuddy users — not Google data, and not guaranteed
           current for every station. Each price shows how long ago it was posted; stations with no recent
           report show "price unavailable" so you can enter one you've observed instead.
@@ -161,8 +182,8 @@ function App() {
       )}
 
       <section className="controls">
-        <button type="button" className="btn" onClick={() => fetchLiveStations(mapCenter)} disabled={liveLoading}>
-          {liveLoading ? 'Searching…' : 'Refresh live stations'}
+        <button type="button" className="btn" onClick={locateAndSearch} disabled={liveLoading}>
+          {liveLoading ? 'Searching…' : 'Update my location & refresh'}
         </button>
         {dataMode === 'live' && (
           <button type="button" className="btn" onClick={() => setDataMode('demo')}>
@@ -196,7 +217,10 @@ function App() {
 
       <main className="main-grid">
         <section className="station-section">
-          <h2>{dataMode === 'live' ? 'Live stations' : 'Demo stations'} — {UM_FLINT_31MI.name}</h2>
+          <h2>
+            {dataMode === 'live' ? 'Live stations' : 'Demo stations'} —{' '}
+            {dataMode === 'live' && locationSource === 'user' ? 'near you' : UM_FLINT_31MI.name}
+          </h2>
           <StationMap
             apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
             center={activeLocation}

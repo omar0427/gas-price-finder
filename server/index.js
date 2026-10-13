@@ -54,6 +54,12 @@ app.post('/api/places-nearby', async (req, res) => {
       body: JSON.stringify({
         includedTypes: ['gas_station'],
         maxResultCount,
+        // Default ranking is relevance/popularity across the whole radius -- confirmed via a
+        // live test that this returned stations 7-30mi away, nowhere near the GasBuddy
+        // candidates fetched for the same point, so almost nothing could ever match. DISTANCE
+        // ranking returns the physically nearest stations instead, matching how the fuel-price
+        // lookup already searches -- see .project-state/STATE.md v1.7 for the full comparison.
+        rankPreference: 'DISTANCE',
         locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: clampedRadius } },
       }),
     })
