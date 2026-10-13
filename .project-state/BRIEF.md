@@ -30,7 +30,19 @@ CONFIRMED: live search requests location/name/address only, never `fuelOptions` 
 CONFIRMED (live-tested): Google's `locationRestriction` circle is not fully trusted as a hard boundary — a real test call returned at least one result at/near the edge of the radius. The app enforces the radius itself in code (`placesClient.ts`) regardless of what Google returns.
 
 ## v1.3 update — live fuel-price coverage resolved (not just flagged)
-CONFIRMED (live-tested, 2026-10-12): a one-off diagnostic call requesting `fuelOptions` for 3 real Genesee-area stations (Love's Travel Stop, a Costco, Alex's Gourmet Market) returned **0 of 3 with any fuel-price data**. This resolves the "undocumented coverage" risk with a real answer for this region: coverage is genuinely sparse, and the field bills at Google's most expensive tier for data that mostly isn't there. **Decision: live `fuelOptions` is not worth building for this region.** Demo-labeled prices plus manual user-entered prices are the permanent design for price data, not a temporary placeholder. Map view and real driving distance (Routes API) ARE live and working — both new API keys tested successfully.
+CONFIRMED (live-tested, 2026-10-12): a one-off diagnostic call requesting `fuelOptions` for 3 real Genesee-area stations (Love's Travel Stop, a Costco, Alex's Gourmet Market) returned **0 of 3 with any fuel-price data**. Re-confirmed a second time via raw-response inspection on Place Details (not just Nearby Search) — the `fuelOptions` key is completely absent from Google's JSON, not present-but-empty. This resolves the "undocumented coverage" risk with a real answer for this region: coverage is genuinely sparse, and the field bills at Google's most expensive tier for data that mostly isn't there. **Decision: live `fuelOptions` via Google is not viable for this region.**
+
+## v1.5 update — real crowd-sourced prices added (GasBuddy via Apify)
+CONFIRMED — 2026-10-12: after exhausting every other lead (OPIS, TomTom, HERE — all enterprise-only with no self-serve tier; EIA/AAA/MapQuest — averages only, never per-station; OpenStreetMap — queried the entire county, found one tagged station with a grade-availability flag, zero actual prices), the decision is to use **GasBuddy's public, crowd-sourced prices via the Apify actor `diopside~gasbuddy-prices`**, reached through our own server (Apify token server-side only, same pattern as the Google keys).
+
+**Explicitly accepted tradeoffs, not hidden:**
+- This is user-submitted data, not verified/official — a price can be wrong or stale. Every price carries GasBuddy's own `postedTime`, surfaced in the UI so staleness is visible, not asserted away.
+- Scraping GasBuddy's public price pages is a ToS gray area (the actor explicitly avoids `robots.txt`-disallowed member/account pages, but does scrape public listings GasBuddy likely didn't sanction for this use).
+- Google Maps JS, Places, and Routes are all **unchanged** — this only adds a fourth, independent data source for prices specifically.
+
+**Live-tested, not assumed:** a real call against UM-Flint returned real stations (Amoco, BP, Marathon, Speedway) with real per-grade prices and timestamps — e.g. Amoco at 1324 W Court St, Flint: Regular $4.65 (matches the Michigan state average almost exactly), posted 3.4 hours before the test.
+
+**Matching rule:** GasBuddy stations are matched to Google Places stations by geographic proximity only (within ~0.1 mi), never by name/address text. Zero matches within tolerance = station stays unpriced (user can enter a price manually). More than one match within tolerance = flagged as ambiguous and left unpriced rather than risk assigning the wrong price to the wrong station.
 
 ---
 ## Optional: competition mode

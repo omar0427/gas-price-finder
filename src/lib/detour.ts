@@ -4,8 +4,10 @@ export interface FuelPrice {
   type: FuelType
   pricePerGallon: number
   updatedAt: string // ISO timestamp
-  /** Set when a user typed this price in manually (e.g. for a live station with no API price data). */
-  source?: 'user-entered'
+  /** 'user-entered' for manually typed prices; 'gasbuddy' for crowd-sourced prices pulled
+   * from the fuel-price provider. Absent means demo/mock data. Never silently treated as
+   * more authoritative than it is — the UI always surfaces which one this is. */
+  source?: 'user-entered' | 'gasbuddy'
 }
 
 export interface LatLng {

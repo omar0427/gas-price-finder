@@ -79,7 +79,15 @@ export function StationList({
             <div className="station-address">{station.address}</div>
             <div className="station-meta">
               {formatMiles(distance)} away
-              {price ? ` · ${price.source === 'user-entered' ? 'user-entered price' : formatRelativeUpdate(price.updatedAt)}` : ''}
+              {price
+                ? ` · ${
+                    price.source === 'user-entered'
+                      ? 'user-entered price'
+                      : price.source === 'gasbuddy'
+                        ? `GasBuddy, ${formatRelativeUpdate(price.updatedAt)}`
+                        : formatRelativeUpdate(price.updatedAt)
+                  }`
+                : ''}
             </div>
           </div>
           <div className="station-price">

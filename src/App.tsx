@@ -8,6 +8,8 @@ import { mockStations, DEMO_USER_LOCATION } from './data/mockStations'
 import { searchNearbyGasStations } from './lib/placesClient'
 import { withPriceOverride } from './lib/priceOverride'
 import { resolveSearchOrigin } from './lib/resolveSearchOrigin'
+import { gasBuddyFuelPriceProvider } from './lib/gasBuddyFuelPriceProvider'
+import { matchFuelPrices } from './lib/matchFuelPrices'
 import { UM_FLINT_31MI } from './regions'
 import type { FuelType, LatLng, Station } from './lib/detour'
 
@@ -26,6 +28,8 @@ function App() {
   const [liveStations, setLiveStations] = useState<Station[]>([])
   const [liveLoading, setLiveLoading] = useState(false)
   const [liveError, setLiveError] = useState<string | null>(null)
+  const [fuelPriceError, setFuelPriceError] = useState<string | null>(null)
+  const [ambiguousMatchCount, setAmbiguousMatchCount] = useState(0)
   // Always starts at our region's center — never San Francisco, never undefined.
   const [mapCenter, setMapCenter] = useState<LatLng>(UM_FLINT_31MI.center)
 
@@ -43,18 +47,35 @@ function App() {
   async function fetchLiveStations(origin: LatLng) {
     setLiveLoading(true)
     setLiveError(null)
+    setFuelPriceError(null)
+    setAmbiguousMatchCount(0)
     setMapCenter(origin)
+
     const result = await searchNearbyGasStations({
       location: origin,
       radiusMeters: UM_FLINT_31MI.radiusMeters,
       maxResultCount: UM_FLINT_31MI.maxResultCount,
     })
-    setLiveLoading(false)
     if (!result.ok) {
+      setLiveLoading(false)
       setLiveError(result.reason)
       return
     }
-    setLiveStations(result.stations)
+
+    // Real prices are a separate, independent fetch -- if this fails, the stations above
+    // still show (just unpriced), they're never blocked on prices succeeding.
+    const priceResult = await gasBuddyFuelPriceProvider.getFuelPrices(origin)
+    setLiveLoading(false)
+
+    if (!priceResult.ok) {
+      setFuelPriceError(priceResult.reason)
+      setLiveStations(result.stations)
+    } else {
+      const { matchedStations, ambiguousCount } = matchFuelPrices(result.stations, priceResult.stations)
+      setAmbiguousMatchCount(ambiguousCount)
+      setLiveStations(matchedStations)
+    }
+
     setAlternativeId(null)
     setCheaperId(null)
     setDataMode('live')
@@ -105,9 +126,20 @@ function App() {
       {dataMode === 'demo' ? <DemoBanner /> : (
         <div className="info-banner" role="status">
           <strong>Live data:</strong> real station locations from Google Places, within {UM_FLINT_31MI.name}.
-          Google does not reliably provide fuel prices for this area (verified: 0 of 3 tested stations had
-          price data) — enter a price you've observed to use the calculator.
+          Prices are real, crowd-sourced figures from GasBuddy users — not Google data, and not guaranteed
+          current for every station. Each price shows how long ago it was posted; stations with no recent
+          report show "price unavailable" so you can enter one you've observed instead.
+          {ambiguousMatchCount > 0 && (
+            <> {ambiguousMatchCount} station{ambiguousMatchCount === 1 ? '' : 's'} had more than one possible
+            price match nearby and {ambiguousMatchCount === 1 ? 'was' : 'were'} left unpriced rather than risk
+            assigning the wrong one.</>
+          )}
         </div>
+      )}
+      {fuelPriceError && (
+        <p className="detour-error" role="alert">
+          Live prices unavailable this time (showing station locations only): {fuelPriceError}
+        </p>
       )}
 
       <section className="controls">

@@ -15,8 +15,15 @@ app.use(express.json())
 
 const PLACES_KEY = process.env.VITE_GOOGLE_PLACES_API_KEY ?? ''
 const ROUTES_KEY = process.env.GOOGLE_ROUTES_API_KEY ?? ''
+const APIFY_TOKEN = process.env.APIFY_TOKEN ?? ''
 const GOOGLE_MAX_RADIUS_METERS = 50_000
 const EARTH_RADIUS_MILES = 3958.8
+// diopside~gasbuddy-prices on Apify -- see .project-state/BRIEF.md for why this one was
+// chosen (real lat/lng + per-grade postedTime, unlike alternatives that lack coordinates).
+const GASBUDDY_ACTOR_ID = 'diopside~gasbuddy-prices'
+const FUEL_GRADE_MAP = { Regular: 'regular', Midgrade: 'midgrade', Premium: 'premium', Diesel: 'diesel' }
+// Hard cap regardless of what the client requests -- cost control during development.
+const MAX_STATIONS_PER_FUEL_PRICE_REQUEST = 25
 
 function haversineMiles(a, b) {
   const toRad = (d) => (d * Math.PI) / 180
@@ -115,9 +122,62 @@ app.post('/api/route-matrix', async (req, res) => {
   }
 })
 
+app.post('/api/fuel-prices', async (req, res) => {
+  if (!APIFY_TOKEN) {
+    return res.json({ ok: false, reason: 'Server is missing APIFY_TOKEN in .env.local.' })
+  }
+  const { lat, lng, maxStationsPerSearch = MAX_STATIONS_PER_FUEL_PRICE_REQUEST } = req.body ?? {}
+  if (typeof lat !== 'number' || typeof lng !== 'number') {
+    return res.status(400).json({ ok: false, reason: 'Request must include numeric lat and lng.' })
+  }
+  const cappedCount = Math.min(maxStationsPerSearch, MAX_STATIONS_PER_FUEL_PRICE_REQUEST)
+
+  try {
+    const url = `https://api.apify.com/v2/actors/${GASBUDDY_ACTOR_ID}/run-sync-get-dataset-items?token=${APIFY_TOKEN}`
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lng, maxStationsPerSearch: cappedCount }),
+    })
+    const data = await response.json()
+    if (!response.ok) {
+      return res.json({ ok: false, reason: data.error?.message ?? `Apify request failed (status ${response.status}).` })
+    }
+
+    const items = Array.isArray(data) ? data : []
+    const now = Date.now()
+    const stations = items
+      .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number')
+      .map((item) => {
+        const prices = {}
+        for (const [gradeName, fuelType] of Object.entries(FUEL_GRADE_MAP)) {
+          const gradeData = item.prices?.[gradeName]
+          const reading = gradeData?.credit ?? gradeData?.cash
+          if (reading && typeof reading.price === 'number') {
+            const postedAt = reading.postedTime ?? item.pricesUpdatedAt ?? new Date().toISOString()
+            const ageHours = (now - new Date(postedAt).getTime()) / 3_600_000
+            prices[fuelType] = { pricePerGallon: reading.price, postedAt, ageHours }
+          }
+        }
+        return {
+          id: String(item.stationId ?? `${item.latitude},${item.longitude}`),
+          name: item.name ?? 'Unnamed station',
+          lat: item.latitude,
+          lng: item.longitude,
+          prices,
+        }
+      })
+
+    res.json({ ok: true, stations })
+  } catch (err) {
+    res.json({ ok: false, reason: `Network error reaching Apify: ${err.message}` })
+  }
+})
+
 const PORT = process.env.API_SERVER_PORT ?? 3001
 app.listen(PORT, () => {
   console.log(`API proxy server listening on http://localhost:${PORT}`)
   console.log(`Places key present: ${Boolean(PLACES_KEY)}`)
   console.log(`Routes key present: ${Boolean(ROUTES_KEY)}`)
+  console.log(`Apify token present: ${Boolean(APIFY_TOKEN)}`)
 })
