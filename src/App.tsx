@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import { DemoBanner } from './components/DemoBanner'
 import { StationList, type SortMode } from './components/StationList'
@@ -38,6 +38,12 @@ function App() {
   const [alternativeId, setAlternativeId] = useState<string | null>(null)
   const [cheaperId, setCheaperId] = useState<string | null>(null)
 
+  // Each search gets an id; only the newest one may update state, so a slower, older
+  // search can never overwrite a newer one's results.
+  const latestSearchId = useRef(0)
+  // React StrictMode runs mount effects twice in dev; this keeps the initial search to one.
+  const didInitialSearch = useRef(false)
+
   const activeStations = dataMode === 'live' ? liveStations : demoStations
   const activeLocation = dataMode === 'live' ? mapCenter : DEMO_USER_LOCATION
 
@@ -45,6 +51,8 @@ function App() {
   const cheaperStation = activeStations.find((s) => s.id === cheaperId) ?? null
 
   async function fetchLiveStations(origin: LatLng) {
+    const searchId = ++latestSearchId.current
+    const isStale = () => searchId !== latestSearchId.current
     setLiveLoading(true)
     setLiveError(null)
     setFuelPriceError(null)
@@ -56,6 +64,7 @@ function App() {
       radiusMeters: UM_FLINT_31MI.radiusMeters,
       maxResultCount: UM_FLINT_31MI.maxResultCount,
     })
+    if (isStale()) return
     if (!result.ok) {
       setLiveLoading(false)
       setLiveError(result.reason)
@@ -65,6 +74,7 @@ function App() {
     // Real prices are a separate, independent fetch -- if this fails, the stations above
     // still show (just unpriced), they're never blocked on prices succeeding.
     const priceResult = await gasBuddyFuelPriceProvider.getFuelPrices(origin)
+    if (isStale()) return
     setLiveLoading(false)
 
     if (!priceResult.ok) {
@@ -86,6 +96,8 @@ function App() {
   // Either way, this always fetches real Genesee-area stations by default — never a
   // San Francisco placeholder, and never a search outside our boundary.
   useEffect(() => {
+    if (didInitialSearch.current) return
+    didInitialSearch.current = true
     if (!navigator.geolocation) {
       fetchLiveStations(UM_FLINT_31MI.center)
       return
@@ -123,6 +135,12 @@ function App() {
         <p className="subtitle">Find nearby stations, compare prices, and see if driving to a cheaper one actually saves you money.</p>
       </header>
 
+      {dataMode === 'demo' && liveLoading && (
+        <div className="info-banner" role="status">
+          <strong>Loading real stations near you…</strong> showing demo data below until that finishes
+          (Google Places + GasBuddy price lookups take a few seconds for real data, this isn't an error).
+        </div>
+      )}
       {dataMode === 'demo' ? <DemoBanner /> : (
         <div className="info-banner" role="status">
           <strong>Live data:</strong> real station locations from Google Places, within {UM_FLINT_31MI.name}.

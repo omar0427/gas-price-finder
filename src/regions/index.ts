@@ -5,7 +5,10 @@ export interface SearchRegion {
   center: LatLng
   /** Capped to Google's actual max (50,000m / ~31mi) by placesClient regardless of this value. */
   radiusMeters: number
-  /** Kept low during initial testing to control Places API cost. */
+  /** Google's Nearby Search (New) hard caps this at 20 regardless of this value. Was
+   * deliberately 5 during early cost-control testing -- raised to Google's actual max once
+   * real usage showed too few candidates were both returned AND close enough to a GasBuddy
+   * station to match (see .project-state/STATE.md v1.6). */
   maxResultCount: number
 }
 
@@ -15,7 +18,7 @@ export const UM_FLINT_31MI: SearchRegion = {
   name: 'University of Michigan–Flint (31 mi radius)',
   center: { lat: 43.0190005, lng: -83.6889868 },
   radiusMeters: 50_000, // Google's hard cap, ~31 miles
-  maxResultCount: 5,
+  maxResultCount: 20, // Google's hard cap per Nearby Search call
 }
 
 export const regions: SearchRegion[] = [UM_FLINT_31MI]

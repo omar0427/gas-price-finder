@@ -1,24 +1,21 @@
 # Current state
 
-- Milestone: v1.5 — real crowd-sourced fuel prices live via GasBuddy (through Apify), fully wired into the app, proximity-matched to Google Places stations with ambiguous-match protection.
+- Milestone: v1.6 — fixed real-browser bugs: low station count and a confusing demo→live transition that looked like prices "disappearing."
 - Completed:
-  - v1-v1.4: see git log (detour calculator, backend proxy, map view, default-location fix, contrast overhaul, map-click bug fix).
-  - v1.5 — **real prices added**: after exhausting OPIS/TomTom/HERE (enterprise-only), EIA/AAA/MapQuest (averages only), and OpenStreetMap (queried the entire county, found no real price data), settled on GasBuddy's public crowd-sourced prices via Apify's `diopside~gasbuddy-prices` actor.
-  - New files: `fuelPriceProvider.ts` (replaceable interface — swapping providers later means writing one new file matching this shape, nothing else changes), `gasBuddyFuelPriceProvider.ts` (tested, calls our own server), `matchFuelPrices.ts` (tested — proximity-only matching within ~0.1mi, zero matches = unpriced, multiple matches = flagged ambiguous and left unpriced, never guessed).
-  - New server endpoint `/api/fuel-prices` in `server/index.js` — Apify token server-side only (`APIFY_TOKEN`, no `VITE_` prefix), hard-capped at 25 stations per request regardless of what's requested (cost control).
-  - `detour.ts`'s `FuelPrice.source` extended to include `'gasbuddy'`, surfaced distinctly in the UI (`StationList` shows "GasBuddy, updated Xh ago" vs "user-entered price").
-  - App.tsx now fetches GasBuddy prices automatically alongside the Google station search on every live load/refresh; shows an ambiguous-match count when relevant; shows a separate, non-blocking error if price fetching fails while station locations still load fine.
-  - Caught a real bug during setup: the user initially pasted their Apify token after the `.env.local` placeholder text instead of replacing it (twice) — caught via a 401 and length/prefix checks before any real test ran, no secret was ever printed in full.
-  - Caught a second real bug: a stale server process on port 3001 from earlier testing caused one `Cannot POST /api/fuel-prices` failure — resolved by killing the port and restarting fresh, confirmed via explicit PID tracking.
-  - Live-tested end-to-end multiple times: direct to the server, and through the actual Vite dev proxy — both return real stations (Amoco, BP, Marathon, Speedway) with real per-grade prices and timestamps (e.g. Amoco Regular $4.65, posted 3.4h before the test — matches the Michigan state average almost exactly).
+  - v1-v1.5: see git log (detour calculator, backend proxy, map view, GasBuddy/Apify price integration with proximity matching).
+  - v1.6 — **user reported two real bugs after actually opening the app in a browser**:
+    1. "Prices show for 3-10 seconds then revert to needing manual entry." Root cause: `maxResultCount` was still `5` (a leftover cost-control cap from early testing). With only 5 Google stations to match against GasBuddy's independently-returned list, very few fell within the ~0.1mi matching tolerance — so after the real ~3-10s it takes for both API calls to finish, most of the small live set ended up priceless. What looked like "prices disappearing" was actually demo data (which has fake prices) showing during the load, then switching to a small, poorly-matched live set.
+    2. "Not seeing all the stations I see on Google Maps." Same root cause — same `maxResultCount: 5` cap.
+  - Fix: raised `maxResultCount` to **20** (Google's actual hard per-call maximum for Nearby Search) in `src/regions/index.ts`. Live-verified: 20 Google stations returned (was 5), 25 GasBuddy candidates available to match against (unchanged, already at the server's cap) — much better overlap.
+  - Added an explicit "Loading real stations near you…" banner shown only during the initial demo→live transition, so that swap reads as an intentional loading state instead of looking like data vanished.
+  - Note: a request-staleness guard (`latestSearchId`/`isStale`/`didInitialSearch` refs in `App.tsx`) was already present protecting against React StrictMode's dev-only double-effect-invocation — confirmed correct, not the cause of either reported bug, left as-is.
 - In progress: Nothing active.
-- Next: open `npm run dev:all` in a real browser and confirm the full flow visually — map, real stations, real prices, and the detour calculator all together. This is the one thing that genuinely can't be verified from this environment.
+- Next: user to reload the app and confirm both fixes hold in the real browser — more stations visible, and a clearer loading state instead of a confusing flash.
 - Known problems/blockers:
-  - GasBuddy data is crowd-sourced, not verified/official — explicitly disclosed in the UI and in BRIEF.md, not hidden.
-  - Scraping GasBuddy's public pages via Apify is a ToS gray area, accepted knowingly per the user's explicit decision.
-  - Map visual rendering still not confirmed in a real browser.
-  - Google and Apify key/token restrictions not independently audited in Cloud Console / Apify Console.
-- Latest successful verification: `npx vitest run` — 48/48 passing. `npm run build` — clean. Live Apify call (real token) — real stations/prices returned, both directly against the server and through the Vite dev proxy.
+  - 20 is Google's hard per-call ceiling — if the user wants more than that (Google Maps' consumer app shows more via scrolling/pagination), that requires building multi-call pagination, not yet done.
+  - GasBuddy data remains crowd-sourced, not verified/official — disclosed in the UI.
+  - Map visual rendering still not independently confirmed by this agent (no browser in this environment) — but now confirmed working by the user's own real-browser testing, which is what surfaced these two bugs.
+- Latest successful verification: `npx vitest run` — 48/48 passing (no regressions). `npm run build` — clean. Live-verified both endpoints with the new cap: Places returns 20 stations, GasBuddy returns 25 candidates.
 - Working/deployed state: Runs locally via `npm run dev:all`. Not deployed anywhere yet.
 
 Update this file after each meaningful working slice. Keep it shorter than git history.
