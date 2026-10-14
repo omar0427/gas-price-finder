@@ -10,6 +10,7 @@ import { withPriceOverride } from './lib/priceOverride'
 import { resolveSearchOrigin } from './lib/resolveSearchOrigin'
 import { gasBuddyFuelPriceProvider } from './lib/gasBuddyFuelPriceProvider'
 import { matchFuelPrices } from './lib/matchFuelPrices'
+import { fillMissingPricesWithAverage } from './lib/fillMissingPricesWithAverage'
 import { UM_FLINT_31MI } from './regions'
 import type { FuelType, LatLng, Station } from './lib/detour'
 
@@ -48,7 +49,11 @@ function App() {
   // React StrictMode runs mount effects twice in dev; this keeps the initial search to one.
   const didInitialSearch = useRef(false)
 
-  const activeStations = dataMode === 'live' ? liveStations : demoStations
+  const rawActiveStations = dataMode === 'live' ? liveStations : demoStations
+  // DEMO-ONLY: fills stations with no real price with the average of the ones that do have
+  // one, clearly labeled 'area-average' in the UI -- never presented as a real per-station
+  // price. Applied at display time only; the underlying fetched/matched data is untouched.
+  const activeStations = fillMissingPricesWithAverage(rawActiveStations, fuelType)
   const activeLocation = dataMode === 'live' ? mapCenter : DEMO_USER_LOCATION
 
   const alternativeStation = activeStations.find((s) => s.id === alternativeId) ?? null

@@ -85,13 +85,18 @@ export function StationList({
                       ? 'user-entered price'
                       : price.source === 'gasbuddy'
                         ? `GasBuddy, ${formatRelativeUpdate(price.updatedAt)}`
-                        : formatRelativeUpdate(price.updatedAt)
+                        : price.source === 'area-average'
+                          ? 'area average estimate, not this station’s real price'
+                          : formatRelativeUpdate(price.updatedAt)
                   }`
                 : ''}
             </div>
           </div>
           <div className="station-price">
-            {price ? formatCurrency(price.pricePerGallon) : <ManualPriceEntry onSubmit={(p) => onEnterPrice(station.id, p)} />}
+            {price && <span className={price.source === 'area-average' ? 'price-estimate' : undefined}>{formatCurrency(price.pricePerGallon)}</span>}
+            {(!price || price.source === 'area-average') && (
+              <ManualPriceEntry onSubmit={(p) => onEnterPrice(station.id, p)} />
+            )}
           </div>
           <div className="station-actions">
             <button

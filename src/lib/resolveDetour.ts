@@ -39,6 +39,8 @@ export async function resolveDetour(input: ResolveDetourInput): Promise<DetourRe
         cheaperStation,
         distanceToAlternativeMiles: altDistance.miles,
         distanceToCheaperMiles: cheapDistance.miles,
+        durationToAlternativeMinutes: altDistance.minutes,
+        durationToCheaperMinutes: cheapDistance.minutes,
       })
     }
   }

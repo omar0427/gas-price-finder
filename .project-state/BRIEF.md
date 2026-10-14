@@ -42,6 +42,9 @@ CONFIRMED — 2026-10-12: after exhausting every other lead (OPIS, TomTom, HERE 
 
 **Live-tested, not assumed:** a real call against UM-Flint returned real stations (Amoco, BP, Marathon, Speedway) with real per-grade prices and timestamps — e.g. Amoco at 1324 W Court St, Flint: Regular $4.65 (matches the Michigan state average almost exactly), posted 3.4 hours before the test.
 
+## v1.9 update — demo-only exception to "never invent prices" (branch `demo` only)
+CONFIRMED — 2026-10-14, explicit user instruction: for demo purposes only, stations with no real price (no GasBuddy match, no user entry) are filled with the average of whatever real prices ARE visible, so every station has a number to show during a live demo. This is a deliberate, narrow exception to the "never invent prices" rule carried since the original spec — scoped to the `demo` git branch only, never merged into `main` automatically. Guardrails kept even within the exception: never invents a price when there are zero real prices to average from; always labeled `source: 'area-average'` and rendered visibly differently (not confused with real data); the manual-entry override remains available even on a filled estimate, so a real observed price can still replace it.
+
 **Matching rule:** GasBuddy stations are matched to Google Places stations by geographic proximity only (within ~0.1 mi), never by name/address text. Zero matches within tolerance = station stays unpriced (user can enter a price manually). More than one match within tolerance = flagged as ambiguous and left unpriced rather than risk assigning the wrong price to the wrong station.
 
 ---

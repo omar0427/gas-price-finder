@@ -5,9 +5,11 @@ export interface FuelPrice {
   pricePerGallon: number
   updatedAt: string // ISO timestamp
   /** 'user-entered' for manually typed prices; 'gasbuddy' for crowd-sourced prices pulled
-   * from the fuel-price provider. Absent means demo/mock data. Never silently treated as
-   * more authoritative than it is — the UI always surfaces which one this is. */
-  source?: 'user-entered' | 'gasbuddy'
+   * from the fuel-price provider; 'area-average' for a filled-in estimate (demo-mode only —
+   * see fillMissingPricesWithAverage.ts) computed from other visible stations' real prices,
+   * never a guess invented from nothing. Absent means demo/mock data. Never silently treated
+   * as more authoritative than it is — the UI always surfaces which one this is. */
+  source?: 'user-entered' | 'gasbuddy' | 'area-average'
 }
 
 export interface LatLng {
@@ -42,6 +44,12 @@ export interface DetourWithKnownDistancesInput {
   /** One-way miles, from whatever source the caller already resolved (e.g. Google Routes). */
   distanceToAlternativeMiles: number
   distanceToCheaperMiles: number
+  /** One-way real driving minutes, if the caller has them (e.g. Google Routes duration).
+   * When both are provided, extraDrivingMinutesEstimate uses the real difference instead of
+   * a speed-based guess -- distance and time can disagree (a farther route can be faster on
+   * a highway), and when we have real data for one we should use real data for both. */
+  durationToAlternativeMinutes?: number
+  durationToCheaperMinutes?: number
 }
 
 export interface DetourSuccess {
@@ -144,6 +152,8 @@ function computeDetourResult(
   distanceToAltMiles: number,
   distanceToCheaperMiles: number,
   distanceSource: 'estimated' | 'live',
+  durationToAltMinutes?: number,
+  durationToCheaperMinutes?: number,
 ): DetourSuccess {
   const grossSavings = (altPrice - cheapPrice) * gallons
 
@@ -155,7 +165,14 @@ function computeDetourResult(
   const priceUsedForEstimate = cheapPrice
   const detourCost = (extraRoundTripMiles / mpg) * priceUsedForEstimate
   const netSavings = grossSavings - detourCost
-  const extraDrivingMinutesEstimate = (extraRoundTripMiles / ASSUMED_AVERAGE_MPH) * 60
+
+  // Use real driving time when we have it for both stations -- distance and time can
+  // disagree (a farther route can be faster on a highway), so don't derive time from miles
+  // when real minutes are already known. Only fall back to the flat-speed guess otherwise.
+  const hasRealDurations = durationToAltMinutes != null && durationToCheaperMinutes != null
+  const extraDrivingMinutesEstimate = hasRealDurations
+    ? Math.max(0, durationToCheaperMinutes - durationToAltMinutes) * 2
+    : (extraRoundTripMiles / ASSUMED_AVERAGE_MPH) * 60
 
   return {
     ok: true,
@@ -168,9 +185,11 @@ function computeDetourResult(
     priceUsedForEstimate,
     distanceSource,
     distanceAssumptionNote:
-      distanceSource === 'live'
+      distanceSource === 'live' && hasRealDurations
         ? 'Distance and driving time are from Google Routes (real driving route), not a straight-line estimate.'
-        : 'Distance is a straight-line estimate, not a real driving route — actual road distance may be longer. Driving time assumes a flat 30 mph average.',
+        : distanceSource === 'live'
+          ? 'Distance is from Google Routes (real driving route). Driving time assumes a flat 30 mph average (real duration wasn’t available).'
+          : 'Distance is a straight-line estimate, not a real driving route — actual road distance may be longer. Driving time assumes a flat 30 mph average.',
   }
 }
 
@@ -191,7 +210,17 @@ export function calculateDetour(input: DetourInput): DetourResult {
 /** Live path: caller already resolved real driving distances (e.g. via Google Routes'
  * Compute Route Matrix) and passes them in directly — this function does no geography. */
 export function calculateDetourWithKnownDistances(input: DetourWithKnownDistancesInput): DetourResult {
-  const { mpg, gallons, fuelType, alternativeStation, cheaperStation, distanceToAlternativeMiles, distanceToCheaperMiles } = input
+  const {
+    mpg,
+    gallons,
+    fuelType,
+    alternativeStation,
+    cheaperStation,
+    distanceToAlternativeMiles,
+    distanceToCheaperMiles,
+    durationToAlternativeMinutes,
+    durationToCheaperMinutes,
+  } = input
 
   const validated = validateCommonInputs(mpg, gallons, fuelType, alternativeStation, cheaperStation)
   if (isFailure(validated)) return validated
@@ -204,5 +233,7 @@ export function calculateDetourWithKnownDistances(input: DetourWithKnownDistance
     distanceToAlternativeMiles,
     distanceToCheaperMiles,
     'live',
+    durationToAlternativeMinutes,
+    durationToCheaperMinutes,
   )
 }

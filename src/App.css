@@ -153,11 +153,22 @@
 }
 
 .station-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   text-align: right;
   font-weight: 700;
   font-size: 1.15rem;
   align-self: center;
   color: #0f5c2e;
+}
+
+.price-estimate {
+  color: #8a6d1a;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1rem;
 }
 
 .station-actions {

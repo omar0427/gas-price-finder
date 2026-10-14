@@ -46,6 +46,8 @@ describe('resolveDetour', () => {
     if (!result.ok) throw new Error('expected ok')
     expect(result.distanceSource).toBe('live')
     expect(result.extraRoundTripMiles).toBeCloseTo(4, 5) // (3-1)*2
+    // Real minutes (3 and 8) must reach the final result, not a speed-based guess from miles.
+    expect(result.extraDrivingMinutesEstimate).toBeCloseTo(10, 5) // (8-3)*2
   })
 
   it('falls back to the estimated (haversine) path when the live fetch fails', async () => {
