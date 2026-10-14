@@ -33,6 +33,47 @@ function haversineMiles(a, b) {
   return EARTH_RADIUS_MILES * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
 }
 
+// Nearby Search with rankPreference: DISTANCE returns the N physically-closest stations --
+// in a dense downtown area that can mean all N are within ~2mi, crowding out well-known
+// chains (Costco, Sam's Club, BJ's) that people specifically look for even if slightly
+// farther away. Confirmed live: a real Costco 5.76mi from UM-Flint didn't make the top 20
+// because 20+ other stations were all within 2mi. This merges those chains in separately so
+// they're never missing just because a dense area filled up the distance-ranked slots.
+const WAREHOUSE_CLUB_QUERIES = ['Costco gas station', "Sam's Club gas station", "BJ's gas station"]
+
+async function searchWarehouseClubStations(lat, lng, radiusMeters) {
+  const maxDistanceMiles = radiusMeters / 1609.34
+  const results = await Promise.all(
+    WAREHOUSE_CLUB_QUERIES.map(async (textQuery) => {
+      try {
+        const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': PLACES_KEY,
+            'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location',
+          },
+          body: JSON.stringify({
+            textQuery,
+            locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: radiusMeters } },
+            maxResultCount: 3,
+          }),
+        })
+        if (!response.ok) return []
+        const data = await response.json()
+        return (data.places ?? [])
+          .filter((p) => p.location)
+          // locationBias is a soft hint, not a hard filter -- some results can come back
+          // from well outside our radius (confirmed live), so enforce the boundary ourselves.
+          .filter((p) => haversineMiles({ lat, lng }, { lat: p.location.latitude, lng: p.location.longitude }) <= maxDistanceMiles)
+      } catch {
+        return []
+      }
+    }),
+  )
+  return results.flat()
+}
+
 app.post('/api/places-nearby', async (req, res) => {
   if (!PLACES_KEY) {
     return res.json({ ok: false, reason: 'Server is missing VITE_GOOGLE_PLACES_API_KEY in .env.local.' })
@@ -79,6 +120,22 @@ app.post('/api/places-nearby', async (req, res) => {
         lng: p.location.longitude,
         prices: {},
       }))
+
+    const knownIds = new Set(stations.map((s) => s.id))
+    const warehouseClubPlaces = await searchWarehouseClubStations(lat, lng, clampedRadius)
+    for (const p of warehouseClubPlaces) {
+      if (knownIds.has(p.id)) continue
+      knownIds.add(p.id)
+      stations.push({
+        id: p.id,
+        name: p.displayName?.text ?? 'Unnamed station',
+        address: p.formattedAddress ?? 'Address unavailable',
+        lat: p.location.latitude,
+        lng: p.location.longitude,
+        prices: {},
+      })
+    }
+
     res.json({ ok: true, stations })
   } catch (err) {
     res.json({ ok: false, reason: `Network error reaching Google Places API: ${err.message}` })
