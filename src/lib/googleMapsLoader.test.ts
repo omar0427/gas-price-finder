@@ -17,3 +17,11 @@ describe('buildGoogleMapsScriptUrl', () => {
     expect(url).toContain('libraries=marker')
   })
 })
+
+describe('buildGoogleMapsScriptUrl async loading', () => {
+  it('uses Google-recommended loading=async with a callback', () => {
+    const url = buildGoogleMapsScriptUrl('k')
+    expect(url).toContain('loading=async')
+    expect(url).toContain('callback=')
+  })
+})

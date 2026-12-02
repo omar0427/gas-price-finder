@@ -1,3 +1,4 @@
+import { describeGeolocationError, geolocationPrecheck } from './lib/geolocationStatus'
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import { DemoBanner } from './components/DemoBanner'
@@ -41,7 +42,8 @@ function App() {
   const [mapCenter, setMapCenter] = useState<LatLng>(UM_FLINT_31MI.center)
   // Tracks WHY mapCenter is what it is, so the UI can say which one happened.
   const [locationSource, setLocationSource] = useState<LocationSource>(null)
-  const [geoDenied, setGeoDenied] = useState(false)
+  // Specific reason the user's real location wasn't used (null when it was, or not yet known).
+  const [geoMessage, setGeoMessage] = useState<string | null>(null)
 
   const [fuelType, setFuelType] = useState<FuelType>('regular')
   const [sortMode, setSortMode] = useState<SortMode>('price')
@@ -111,8 +113,14 @@ function App() {
   // our region's center instead. Shared by the initial load and the refresh button, so
   // refreshing always re-checks location rather than reusing a stale one.
   function locateAndSearch() {
-    setGeoDenied(false)
-    if (!navigator.geolocation) {
+    setGeoMessage(null)
+    const precheck = geolocationPrecheck({
+      hasGeolocation: typeof navigator !== 'undefined' && !!navigator.geolocation,
+      isSecureContext: typeof window === 'undefined' || window.isSecureContext !== false,
+    })
+    if (precheck) {
+      console.warn('[location]', precheck)
+      setGeoMessage(precheck)
       fetchLiveStations(UM_FLINT_31MI.center, 'region')
       return
     }
@@ -120,13 +128,19 @@ function App() {
       (position) => {
         const userLocation = { lat: position.coords.latitude, lng: position.coords.longitude }
         const { origin, usedUserLocation } = resolveSearchOrigin(userLocation, UM_FLINT_31MI)
+        console.info('[location] got position', userLocation, 'accuracy(m)=', position.coords.accuracy, 'usedForSearch=', usedUserLocation)
+        if (!usedUserLocation) {
+          setGeoMessage(`Your location was found, but it is outside the ${UM_FLINT_31MI.name} service area, so the search uses the area's center.`)
+        }
         fetchLiveStations(origin, usedUserLocation ? 'user' : 'region')
       },
-      () => {
-        setGeoDenied(true)
+      (err) => {
+        console.warn('[location] getCurrentPosition failed', { code: err.code, message: err.message })
+        setGeoMessage(describeGeolocationError(err))
         fetchLiveStations(UM_FLINT_31MI.center, 'region')
       },
-      { timeout: 5000 },
+      // Phones often need more than 5s for a first fix; a recent cached fix is fine for gas prices.
+      { timeout: 15000, maximumAge: 120000, enableHighAccuracy: false },
     )
   }
 
@@ -222,6 +236,11 @@ function App() {
       </section>
 
       {dataMode === 'demo' && <DemoBanner loading={liveLoading} />}
+      {geoMessage && (
+        <p className="alert alert-demo" role="status">
+          <strong>Location:</strong> {geoMessage}
+        </p>
+      )}
       {liveError && (
         <p className="alert alert-error" role="alert">
           Live search failed, showing demo data instead: {liveError}
@@ -244,7 +263,7 @@ function App() {
             ) : (
               <>
                 Using {UM_FLINT_31MI.name} as the search center
-                {geoDenied ? ' (location access was denied or unavailable)' : ''}.
+                .
               </>
             )}{' '}
             Prices are real, crowd-sourced figures from GasBuddy users. They are not Google data and not guaranteed
