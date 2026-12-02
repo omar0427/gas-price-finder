@@ -11,6 +11,11 @@ import { resolveSearchOrigin } from './lib/resolveSearchOrigin'
 import { gasBuddyFuelPriceProvider } from './lib/gasBuddyFuelPriceProvider'
 import { matchFuelPrices } from './lib/matchFuelPrices'
 import { fillMissingPricesWithAverage } from './lib/fillMissingPricesWithAverage'
+import { findFeaturedStations } from './lib/featuredStations'
+import { FeaturedStations } from './components/FeaturedStations'
+import { FuelTypeSelector } from './components/FuelTypeSelector'
+import { fuelColor } from './lib/fuelOptions'
+import { Backdrop } from './components/Backdrop'
 import { UM_FLINT_31MI } from './regions'
 import type { FuelType, LatLng, Station } from './lib/detour'
 
@@ -149,112 +154,185 @@ function App() {
     else setCheaperId(id)
   }
 
+  const featured = findFeaturedStations(activeStations, fuelType, activeLocation)
+  const cheapestId = featured.cheapest?.station.id ?? null
+  const closestId = featured.closest?.station.id ?? null
+  const fuelLabel = FUEL_TYPES.find((f) => f.value === fuelType)?.label ?? fuelType
+  const areaLabel = dataMode === 'live' && locationSource === 'user' ? 'Near your location' : UM_FLINT_31MI.name
+
   return (
-    <div className="app">
-      <header className="app-header">
-        <h1>Gas Price Finder &amp; Detour Calculator</h1>
-        <p className="subtitle">Find nearby stations, compare prices, and see if driving to a cheaper one actually saves you money.</p>
+    <div className="app" style={{ '--fuel': fuelColor(fuelType) } as React.CSSProperties}>
+      <Backdrop accent={fuelColor(fuelType)} />
+
+      <header className="topbar">
+        <div className="brand">
+          <img className="brand-logo" src="/logo.svg" alt="" width="56" height="56" />
+          <div>
+            <h1>Gas Price Finder</h1>
+            <p className="brand-sub">Compare pump prices and see if a detour actually saves you money.</p>
+          </div>
+        </div>
+        <div className="topbar-status">
+          <span className={`status-pill ${dataMode === 'live' ? 'is-live' : 'is-demo'}`}>
+            <span className="status-dot" aria-hidden="true" />
+            {liveLoading ? 'Loading live data…' : dataMode === 'live' ? 'Live data' : 'Demo data'}
+          </span>
+          <button type="button" className="btn btn-primary" onClick={locateAndSearch} disabled={liveLoading}>
+            {liveLoading ? 'Searching…' : 'Update my location & refresh'}
+          </button>
+        </div>
       </header>
 
-      {dataMode === 'demo' && liveLoading && (
-        <div className="info-banner" role="status">
-          <strong>Loading real stations near you…</strong> showing demo data below until that finishes
-          (Google Places + GasBuddy price lookups take a few seconds for real data, this isn't an error).
+      <section className="toolbar" aria-label="Search options">
+        <div className="toolbar-group">
+          <span className="toolbar-label" id="fuel-type-label">
+            Fuel type
+          </span>
+          <FuelTypeSelector value={fuelType} onChange={setFuelType} />
         </div>
-      )}
-      {dataMode === 'demo' ? <DemoBanner /> : (
-        <div className="info-banner" role="status">
-          <strong>Live data:</strong> real station locations from Google Places.{' '}
-          {locationSource === 'user' ? (
-            <>Using <strong>your current location</strong> as the search center.</>
-          ) : (
-            <>Using {UM_FLINT_31MI.name} as the search center{geoDenied ? ' (location access was denied or unavailable)' : ''}.</>
-          )}{' '}
-          Prices are real, crowd-sourced figures from GasBuddy users — not Google data, and not guaranteed
-          current for every station. Each price shows how long ago it was posted; stations with no recent
-          report show "price unavailable" so you can enter one you've observed instead.
-          {ambiguousMatchCount > 0 && (
-            <> {ambiguousMatchCount} station{ambiguousMatchCount === 1 ? '' : 's'} had more than one possible
-            price match nearby and {ambiguousMatchCount === 1 ? 'was' : 'were'} left unpriced rather than risk
-            assigning the wrong one.</>
-          )}
+        <div className="toolbar-group">
+          <span className="toolbar-label" id="sort-label">
+            Sort stations by
+          </span>
+          <div className="segmented" role="radiogroup" aria-labelledby="sort-label">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sortMode === 'price'}
+              className={sortMode === 'price' ? 'is-active' : undefined}
+              onClick={() => setSortMode('price')}
+            >
+              Lowest price
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sortMode === 'distance'}
+              className={sortMode === 'distance' ? 'is-active' : undefined}
+              onClick={() => setSortMode('distance')}
+            >
+              Closest
+            </button>
+          </div>
         </div>
-      )}
-      {fuelPriceError && (
-        <p className="detour-error" role="alert">
-          Live prices unavailable this time (showing station locations only): {fuelPriceError}
-        </p>
-      )}
-
-      <section className="controls">
-        <button type="button" className="btn" onClick={locateAndSearch} disabled={liveLoading}>
-          {liveLoading ? 'Searching…' : 'Update my location & refresh'}
-        </button>
-        {dataMode === 'live' && (
-          <button type="button" className="btn" onClick={() => setDataMode('demo')}>
-            Switch to demo data
-          </button>
-        )}
-        <label>
-          Fuel type
-          <select value={fuelType} onChange={(e) => setFuelType(e.target.value as FuelType)}>
-            {FUEL_TYPES.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Sort by
-          <select value={sortMode} onChange={(e) => setSortMode(e.target.value as SortMode)}>
-            <option value="price">Lowest price</option>
-            <option value="distance">Closest</option>
-          </select>
-        </label>
+        <div className="toolbar-group toolbar-area">
+          <span className="toolbar-label">Search area</span>
+          <span className="toolbar-value">{areaLabel}</span>
+        </div>
       </section>
 
+      {dataMode === 'demo' && <DemoBanner loading={liveLoading} />}
       {liveError && (
-        <p className="detour-error" role="alert">
+        <p className="alert alert-error" role="alert">
           Live search failed, showing demo data instead: {liveError}
         </p>
       )}
+      {fuelPriceError && (
+        <p className="alert alert-error" role="alert">
+          Live prices unavailable this time (showing station locations only): {fuelPriceError}
+        </p>
+      )}
+      {dataMode === 'live' && (
+        <details className="data-notes">
+          <summary>About this data</summary>
+          <p>
+            Station locations are real, from Google Places.{' '}
+            {locationSource === 'user' ? (
+              <>
+                Using <strong>your current location</strong> as the search center.
+              </>
+            ) : (
+              <>
+                Using {UM_FLINT_31MI.name} as the search center
+                {geoDenied ? ' (location access was denied or unavailable)' : ''}.
+              </>
+            )}{' '}
+            Prices are real, crowd-sourced figures from GasBuddy users. They are not Google data and not guaranteed
+            current for every station. Each price shows how long ago it was posted; stations with no recent report show
+            "price unavailable" so you can enter one you've observed instead.
+            {ambiguousMatchCount > 0 && (
+              <>
+                {' '}
+                {ambiguousMatchCount} station{ambiguousMatchCount === 1 ? '' : 's'} had more than one possible price match
+                nearby and {ambiguousMatchCount === 1 ? 'was' : 'were'} left unpriced rather than risk assigning the wrong
+                one.
+              </>
+            )}
+          </p>
+        </details>
+      )}
 
-      <main className="main-grid">
-        <section className="station-section">
-          <h2>
-            {dataMode === 'live' ? 'Live stations' : 'Demo stations'} —{' '}
-            {dataMode === 'live' && locationSource === 'user' ? 'near you' : UM_FLINT_31MI.name}
-          </h2>
-          <StationMap
-            apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
-            center={activeLocation}
-            stations={activeStations}
-            selectedId={cheaperId ?? alternativeId}
-            onSelectStation={handleSelectStation}
-          />
-          <StationList
-            stations={activeStations}
-            userLocation={activeLocation}
+      <main className="layout">
+        <div className="layout-main">
+          <section className="map-section" aria-labelledby="map-title">
+            <div className="section-head">
+              <h2 id="map-title">Station map</h2>
+              <span className="section-note">
+                {activeStations.length} stations · click a marker to add it to the comparison
+              </span>
+            </div>
+            <StationMap
+              apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
+              center={activeLocation}
+              centerLabel={dataMode === 'live' && locationSource === 'user' ? 'You' : 'Search center'}
+              stations={activeStations}
+              fuelType={fuelType}
+              selectedId={cheaperId ?? alternativeId}
+              alternativeId={alternativeId}
+              cheaperId={cheaperId}
+              cheapestId={cheapestId}
+              closestId={closestId}
+              loading={liveLoading}
+              onSelectStation={handleSelectStation}
+            />
+          </section>
+
+          <FeaturedStations
+            featured={featured}
             fuelType={fuelType}
-            sortMode={sortMode}
-            alternativeId={alternativeId}
-            cheaperId={cheaperId}
-            onSetAlternative={setAlternativeId}
-            onSetCheaper={setCheaperId}
-            onEnterPrice={handleEnterPrice}
+            onUseAsAlternative={setAlternativeId}
+            onUseAsCheaper={setCheaperId}
           />
-        </section>
 
-        <section className="calculator-section">
+          <section className="list-section" aria-labelledby="list-title">
+            <div className="section-head">
+              <h2 id="list-title">All stations</h2>
+              <span className="section-note">
+                {fuelLabel} · sorted by {sortMode === 'price' ? 'lowest price' : 'distance'}
+              </span>
+            </div>
+            <StationList
+              stations={activeStations}
+              userLocation={activeLocation}
+              fuelType={fuelType}
+              sortMode={sortMode}
+              alternativeId={alternativeId}
+              cheaperId={cheaperId}
+              cheapestId={cheapestId}
+              closestId={closestId}
+              onSetAlternative={setAlternativeId}
+              onSetCheaper={setCheaperId}
+              onEnterPrice={handleEnterPrice}
+            />
+          </section>
+        </div>
+
+        <aside className="layout-side">
           <DetourCalculator
             userLocation={activeLocation}
             fuelType={fuelType}
             alternativeStation={alternativeStation}
             cheaperStation={cheaperStation}
+            onClearAlternative={() => setAlternativeId(null)}
+            onClearCheaper={() => setCheaperId(null)}
           />
-        </section>
+        </aside>
       </main>
+
+      <footer className="footer">
+        Prices are crowd-sourced and may be out of date. Distances in the station list are straight-line; the
+        comparison uses real driving routes when available.
+      </footer>
     </div>
   )
 }

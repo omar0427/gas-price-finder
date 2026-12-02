@@ -62,11 +62,40 @@ describe('StationList price display', () => {
     expect(screen.queryByText(/^\$/)).not.toBeInTheDocument()
   })
 
-  it('disables "Set as cheaper option" only when there is truly no price', () => {
+  it('disables "Set as B (cheaper)" only when there is truly no price', () => {
     const stations: Station[] = [
       { id: 's1', name: 'No Price Station', address: '1 Main St', lat: 43.02, lng: -83.69, prices: {} },
     ]
     render(<StationList {...baseProps(stations)} />)
-    expect(screen.getByText('Set as cheaper option')).toBeDisabled()
+    expect(screen.getByText('Set as B (cheaper)')).toBeDisabled()
+  })
+})
+
+describe('StationList ordering', () => {
+  function priced(id: string, lat: number, price: number, source?: 'area-average'): Station {
+    return {
+      id,
+      name: id,
+      address: '',
+      lat,
+      lng: -83.69,
+      prices: { regular: { type: 'regular', pricePerGallon: price, updatedAt: '2026-10-01T00:00:00Z', source } },
+    }
+  }
+  const stations = [
+    priced('estimate-near-cheap', 43.0191, 3.0, 'area-average'),
+    priced('real-far', 43.2, 3.6),
+    priced('real-mid', 43.1, 3.4),
+  ]
+  const names = () => screen.getAllByRole('listitem').map((li) => li.querySelector('.station-name')?.firstChild?.textContent)
+
+  it('puts area-average estimates after every real price when sorting by price', () => {
+    render(<StationList {...baseProps(stations)} />)
+    expect(names()).toEqual(['real-mid', 'real-far', 'estimate-near-cheap'])
+  })
+
+  it('puts area-average estimates last when sorting by distance too', () => {
+    render(<StationList {...baseProps(stations)} sortMode="distance" />)
+    expect(names()).toEqual(['real-mid', 'real-far', 'estimate-near-cheap'])
   })
 })

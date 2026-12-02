@@ -1,14 +1,18 @@
 // Minimal dev/prod backend: proxies Google Places + Routes calls so API keys never
-// reach the browser. Both keys are read from .env.local server-side only.
+// reach the browser. Keys come from .env.local locally, or environment variables in production.
 // - VITE_GOOGLE_PLACES_API_KEY: reused from the client env file (the VITE_ prefix only
 //   controls Vite's client bundling; a plain Node process can read it from the same file).
 // - GOOGLE_ROUTES_API_KEY: deliberately NOT VITE_-prefixed, so it can never be bundled
 //   into client code even by mistake.
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import express from 'express'
 
-// Vite's .env.local convention isn't dotenv's default (.env) -- load it explicitly.
-dotenv.config({ path: '.env.local' })
+// Vite's .env.local convention isn't dotenv's default (.env) -- load it explicitly. In
+// production (e.g. Render) there is no .env.local; keys come from real environment variables.
+dotenv.config({ path: '.env.local', quiet: true })
 
 const app = express()
 app.use(express.json())
@@ -237,9 +241,24 @@ app.post('/api/fuel-prices', async (req, res) => {
   }
 })
 
-const PORT = process.env.API_SERVER_PORT ?? 3001
+app.get('/api/health', (_req, res) => res.json({ ok: true }))
+
+// Production: serve the built frontend (npm run build -> dist/) from this same server, so the
+// site and /api share one origin. In local dev, Vite serves the frontend and dist/ may not exist.
+const DIST_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
+if (existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR, { index: false, maxAge: '1h' }))
+  // Single-page app: any non-API GET returns index.html.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next()
+    res.sendFile(join(DIST_DIR, 'index.html'))
+  })
+}
+
+// Render (and most hosts) assign the port via PORT; API_SERVER_PORT/3001 is the local default.
+const PORT = process.env.PORT ?? process.env.API_SERVER_PORT ?? 3001
 app.listen(PORT, () => {
-  console.log(`API proxy server listening on http://localhost:${PORT}`)
+  console.log(`Server listening on port ${PORT}${existsSync(DIST_DIR) ? ' (serving built frontend from dist/)' : ''}`)
   console.log(`Places key present: ${Boolean(PLACES_KEY)}`)
   console.log(`Routes key present: ${Boolean(ROUTES_KEY)}`)
   console.log(`Apify token present: ${Boolean(APIFY_TOKEN)}`)

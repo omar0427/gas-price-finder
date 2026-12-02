@@ -1,0 +1,28 @@
+# Render Blueprint: one Node web service that builds the Vite frontend and serves it,
+# plus the /api proxy routes, from server/index.js. API keys are entered in the Render
+# dashboard (sync: false) and never committed.
+services:
+  - type: web
+    name: gas-price-finder
+    runtime: node
+    plan: free
+    branch: demo
+    # devDependencies (vite, typescript) are needed for the build, so install everything.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Used in the browser bundle (baked in at build time). Restrict it by HTTP referrer
+      # to your Render URL in Google Cloud Console.
+      - key: VITE_GOOGLE_MAPS_API_KEY
+        sync: false
+      # Server-side only.
+      - key: VITE_GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: GOOGLE_ROUTES_API_KEY
+        sync: false
+      - key: APIFY_TOKEN
+        sync: false
