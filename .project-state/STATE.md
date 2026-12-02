@@ -9,6 +9,7 @@
 - v1.11 (uncommitted, `demo`): full UI redesign — dark graphite/amber design system (Barlow fonts, tokens in index.css), larger dark-styled map with color-coded markers + legend, featured Cheapest/Closest cards (`lib/featuredStations.ts`, real prices only, never area-average), comparison results with recommendation/totals/savings/explanation (`lib/comparisonSummary.ts`, presentation-only over unchanged detour.ts math), restyled detour breakdown, "Switch to demo data" button removed. Verified in headless Edge on desktop + mobile against live data.
 - v1.12 (uncommitted, `demo`): estimate-priced stations sorted last (list) and dimmed (map); new piggy-bank-on-pump logo (`public/logo.svg`, also favicon); interactive canvas backdrop (`Backdrop.tsx`, light trails + pointer glow + click burst, reduced-motion aware); navy night map with pulsing "you" marker, labelled A/B pins, dashed lines and auto-fit; side-by-side Option A/B cards with larger input labels; `FuelTypeSelector` with sliding indicator, octane badges and ticker price animation. Fixed: body background was hiding the fixed z-index:-1 backdrop entirely.
 - v1.13 (`demo`): removed click-to-launch car from backdrop (clicks do nothing). Render deploy prep: `render.yaml` Blueprint (one Node web service on `demo`, build `npm ci --include=dev && npm run build`, start `node server/index.js`, health `/api/health`), server now serves `dist/` + SPA fallback and honors `PORT`; `engines.node >=22.12`. Verified locally with PORT=4567: site, SPA routes, /api and live search all work. Maps JS key is referrer-restricted — the Render URL must be added in Google Cloud Console.
+- 2026-12-01: per user decision, `main` now includes everything from `demo` (fast-forward), including the area-average price fallback that was previously demo-only. Render deploys `main` on the free plan (`render.yaml` branch: main).
 - In progress: Nothing active.
 - Next: user to verify visually (map + price display) in a real browser on `demo`, then decide whether/when to cherry-pick the math fix into `main` on its own (it doesn't need to stay demo-only — it's bundled here only because it was requested in the same message as the price fallback).
 - Known problems/blockers:
@@ -17,6 +18,6 @@
   - GasBuddy data remains crowd-sourced, not verified/official.
   - The warehouse-club merge adds up to 3 extra Places Text Search calls per `/api/places-nearby` request — small, bounded cost increase, not currently cached.
 - Latest successful verification: `npx vitest run` — 75/75 passing. `npm run build` — clean.
-- Working/deployed state: Runs locally via `npm run dev:all`. Render Blueprint ready (`render.yaml`); deployment itself is done from the user's Render account.
+- Working/deployed state: Runs locally via `npm run dev:all`. Render Blueprint ready (`render.yaml`, deploys `main`, free plan); deployment itself is done from the user's Render account.
 
 Update this file after each meaningful working slice. Keep it shorter than git history.

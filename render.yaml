@@ -6,7 +6,7 @@ services:
     name: gas-price-finder
     runtime: node
     plan: free
-    branch: demo
+    branch: main
     # devDependencies (vite, typescript) are needed for the build, so install everything.
     buildCommand: npm ci --include=dev && npm run build
     startCommand: node server/index.js
